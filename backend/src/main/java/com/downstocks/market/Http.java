@@ -19,12 +19,19 @@ public class Http {
       .followRedirects(HttpClient.Redirect.NORMAL)
       .build();
   private final ObjectMapper json;
+  private final boolean offline;
 
-  public Http(ObjectMapper json) {
+  public Http(ObjectMapper json, @org.springframework.beans.factory.annotation.Value("${downstocks.offline:false}") boolean offline) {
     this.json = json;
+    this.offline = offline;
+  }
+
+  private void checkOnline(String url) throws IOException {
+    if (offline) throw new IOException("Offline mode: not fetching " + url);
   }
 
   public byte[] bytes(String url) throws IOException, InterruptedException {
+    checkOnline(url);
     HttpRequest req = HttpRequest.newBuilder(URI.create(url))
         .timeout(Duration.ofSeconds(60))
         .header("User-Agent", UA)
@@ -35,6 +42,7 @@ public class Http {
   }
 
   public JsonNode getJson(String url) throws IOException, InterruptedException {
+    checkOnline(url);
     HttpRequest req = HttpRequest.newBuilder(URI.create(url))
         .timeout(Duration.ofSeconds(10))
         .header("User-Agent", UA)

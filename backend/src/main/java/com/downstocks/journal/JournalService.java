@@ -16,7 +16,11 @@ import org.springframework.stereotype.Service;
 @Service
 public class JournalService implements TradeListener {
   public interface Entries extends JpaRepository<JournalEntry, Long> {
-    List<JournalEntry> findAllByOrderByIdDesc();
+    List<JournalEntry> findByUserIdOrderByIdDesc(Long userId);
+
+    List<JournalEntry> findByUserId(Long userId);
+
+    java.util.Optional<JournalEntry> findByIdAndUserId(Long id, Long userId);
 
     JournalEntry findFirstByGroupId(String groupId);
   }
@@ -41,6 +45,7 @@ public class JournalService implements TradeListener {
   @Override
   public void onBracketPlaced(PaperOrder entry, OrderRequest r) {
     JournalEntry j = new JournalEntry();
+    j.userId = entry.userId;
     j.createdAt = Instant.now();
     j.tradeDate = entry.tradeDate;
     j.groupId = entry.groupId;
@@ -83,16 +88,16 @@ public class JournalService implements TradeListener {
     entries.save(j);
   }
 
-  public List<JournalEntry> list() {
-    return entries.findAllByOrderByIdDesc();
+  public List<JournalEntry> list(long userId) {
+    return entries.findByUserIdOrderByIdDesc(userId);
   }
 
-  public JournalEntry update(long id, JournalEntry patch) {
-    JournalEntry j = entries.findById(id).orElseThrow(() -> new IllegalArgumentException("Journal entry not found"));
-    if (patch.notes != null) j.notes = patch.notes;
+  public JournalEntry update(long userId, long id, JournalEntry patch) {
+    JournalEntry j = entries.findByIdAndUserId(id, userId).orElseThrow(() -> new IllegalArgumentException("Journal entry not found"));
+    if (patch.notes != null) j.notes = limit(patch.notes, 4000);
     if (patch.rulesFollowed != null) j.rulesFollowed = patch.rulesFollowed;
-    if (patch.setup != null) j.setup = patch.setup;
-    if (patch.plan != null) j.plan = patch.plan;
+    if (patch.setup != null) j.setup = limit(patch.setup, 200);
+    if (patch.plan != null) j.plan = limit(patch.plan, 4000);
     if (patch.status != null && List.of("PLANNED", "SKIPPED").contains(patch.status) && !"CLOSED".equals(j.status)) {
       j.status = patch.status;
     }
@@ -100,8 +105,13 @@ public class JournalService implements TradeListener {
   }
 
   /** A plan written down but not traded, such as a breakout that never triggered. */
-  public JournalEntry addSkipped(JournalEntry e) {
+  public JournalEntry addSkipped(long userId, JournalEntry e) {
     e.id = null;
+    e.userId = userId;
+    e.groupId = null;
+    e.plan = limit(e.plan, 4000);
+    e.notes = limit(e.notes, 4000);
+    e.setup = limit(e.setup, 200);
     e.createdAt = Instant.now();
     if (e.tradeDate == null) e.tradeDate = hours.today();
     e.status = "SKIPPED";
@@ -109,8 +119,8 @@ public class JournalService implements TradeListener {
     return entries.save(e);
   }
 
-  public Stats stats() {
-    List<JournalEntry> all = entries.findAll();
+  public Stats stats(long userId) {
+    List<JournalEntry> all = entries.findByUserId(userId);
     int closed = 0, wins = 0, losses = 0, skipped = 0, taken = 0, ruled = 0, ruledYes = 0;
     double rSum = 0, net = 0, charges = 0;
     for (JournalEntry j : all) {
@@ -135,6 +145,10 @@ public class JournalService implements TradeListener {
     boolean ready = closed >= TARGET_TRADES && net > 0 && rulePct >= 90 && losses > 0;
     return new Stats(all.size(), taken, closed, wins, losses, skipped, round(winRate), round(avgR), round(net),
         round(charges), round(rulePct), TARGET_TRADES, ready);
+  }
+
+  private static String limit(String s, int max) {
+    return s == null || s.length() <= max ? s : s.substring(0, max);
   }
 
   private static double round(double v) {

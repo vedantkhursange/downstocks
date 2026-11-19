@@ -23,12 +23,16 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class WatchlistService implements QuoteDemand {
   public static final int MAX_ITEMS = 100;
+  public static final int MAX_LISTS = 10;
 
-  @Entity
+  @Entity(name = "Watchlist")
   public static class Watchlist {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     public Long id;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public Long userId;
 
     public String name;
     public int position;
@@ -41,7 +45,11 @@ public class WatchlistService implements QuoteDemand {
   }
 
   public interface Lists extends JpaRepository<Watchlist, Long> {
-    List<Watchlist> findAllByOrderByPositionAsc();
+    List<Watchlist> findByUserIdOrderByPositionAsc(Long userId);
+
+    long countByUserId(Long userId);
+
+    java.util.Optional<Watchlist> findByIdAndUserId(Long id, Long userId);
   }
 
   private static final List<String> DEFAULT_STOCKS = List.of(
@@ -61,10 +69,16 @@ public class WatchlistService implements QuoteDemand {
   }
 
   @PostConstruct
+  void init() {
+    refresh();
+  }
+
+  /** Default watchlists for a new user. */
   @Transactional
-  void seed() {
-    if (lists.count() == 0) {
+  public void seedFor(long userId) {
+    if (lists.countByUserId(userId) == 0) {
       Watchlist a = new Watchlist();
+      a.userId = userId;
       a.name = "Practice";
       a.position = 0;
       for (String s : DEFAULT_STOCKS) {
@@ -73,16 +87,17 @@ public class WatchlistService implements QuoteDemand {
       }
       lists.save(a);
       Watchlist b = new Watchlist();
+      b.userId = userId;
       b.name = "Indices";
       b.position = 1;
       b.keys.addAll(DEFAULT_INDICES.stream().filter(k -> instruments.get(k) != null).toList());
       lists.save(b);
       Watchlist c = new Watchlist();
+      c.userId = userId;
       c.name = "F&O";
       c.position = 2;
       lists.save(c);
     }
-    refresh();
   }
 
   @Override
@@ -98,56 +113,64 @@ public class WatchlistService implements QuoteDemand {
     allKeys = Set.copyOf(DEFAULT_INDICES);
   }
 
-  public List<Watchlist> all() {
-    return lists.findAllByOrderByPositionAsc();
+  public List<Watchlist> all(long userId) {
+    return lists.findByUserIdOrderByPositionAsc(userId);
   }
 
   @Transactional
-  public Watchlist create(String name) {
+  public Watchlist create(long userId, String name) {
+    long count = lists.countByUserId(userId);
+    if (count >= MAX_LISTS) throw new IllegalArgumentException("You can have up to " + MAX_LISTS + " watchlists");
     Watchlist w = new Watchlist();
-    w.name = name == null || name.isBlank() ? "Watchlist " + (lists.count() + 1) : name.trim();
-    w.position = (int) lists.count();
+    w.userId = userId;
+    w.name = name == null || name.isBlank() ? "Watchlist " + (count + 1) : cleanName(name);
+    w.position = (int) count;
+    return lists.save(w);
+  }
+
+  private Watchlist mine(long userId, long id) {
+    return lists.findByIdAndUserId(id, userId).orElseThrow(() -> new IllegalArgumentException("Watchlist not found"));
+  }
+
+  private static String cleanName(String name) {
+    String n = name.trim();
+    return n.length() > 40 ? n.substring(0, 40) : n;
+  }
+
+  @Transactional
+  public Watchlist rename(long userId, long id, String name) {
+    Watchlist w = mine(userId, id);
+    if (name != null && !name.isBlank()) w.name = cleanName(name);
     return lists.save(w);
   }
 
   @Transactional
-  public Watchlist rename(long id, String name) {
-    Watchlist w = lists.findById(id).orElseThrow(() -> new IllegalArgumentException("Watchlist not found"));
-    if (name != null && !name.isBlank()) w.name = name.trim();
-    return lists.save(w);
+  public void delete(long userId, long id) {
+    lists.delete(mine(userId, id));
   }
 
   @Transactional
-  public void delete(long id) {
-    lists.deleteById(id);
-    refresh();
-  }
-
-  @Transactional
-  public Watchlist add(long id, String key) {
-    Watchlist w = lists.findById(id).orElseThrow(() -> new IllegalArgumentException("Watchlist not found"));
+  public Watchlist add(long userId, long id, String key) {
+    Watchlist w = mine(userId, id);
     if (instruments.get(key) == null) throw new IllegalArgumentException("Unknown instrument");
     if (!w.keys.contains(key)) {
       if (w.keys.size() >= MAX_ITEMS) throw new IllegalArgumentException("A watchlist holds up to " + MAX_ITEMS + " symbols");
       w.keys.add(key);
     }
-    Watchlist saved = lists.save(w);
-    refresh();
-    return saved;
+    return lists.save(w);
   }
 
   @Transactional
-  public Watchlist remove(long id, String key) {
-    Watchlist w = lists.findById(id).orElseThrow(() -> new IllegalArgumentException("Watchlist not found"));
+  public Watchlist remove(long userId, long id, String key) {
+    Watchlist w = mine(userId, id);
     w.keys.removeIf(k -> Objects.equals(k, key));
-    Watchlist saved = lists.save(w);
-    refresh();
-    return saved;
+    return lists.save(w);
   }
 
   @Transactional
-  public Watchlist reorder(long id, List<String> keys) {
-    Watchlist w = lists.findById(id).orElseThrow(() -> new IllegalArgumentException("Watchlist not found"));
+  public Watchlist reorder(long userId, long id, List<String> keys) {
+    Watchlist w = mine(userId, id);
+    if (keys == null) throw new IllegalArgumentException("Send the new order of keys");
     if (new HashSet<>(keys).equals(new HashSet<>(w.keys))) {
       w.keys.clear();
       w.keys.addAll(keys);

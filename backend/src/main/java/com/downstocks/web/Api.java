@@ -1,6 +1,5 @@
 package com.downstocks.web;
 
-import com.downstocks.auth.AuthService;
 import com.downstocks.journal.JournalEntry;
 import com.downstocks.journal.JournalService;
 import com.downstocks.market.CandleService;
@@ -24,6 +23,7 @@ import com.downstocks.trading.Product;
 import com.downstocks.trading.Repos;
 import com.downstocks.trading.Side;
 import com.downstocks.trading.Trade;
+import com.downstocks.user.CurrentUser;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -47,7 +47,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api")
 public class Api {
-  private final AuthService auth;
   private final InstrumentService instruments;
   private final QuoteService quotes;
   private final CandleService candles;
@@ -62,13 +61,13 @@ public class Api {
   private final ScanService scanner;
   private final OptionChainService options;
   private final MarketHours hours;
-  private final AutoTrader bot;
+  private final org.springframework.beans.factory.ObjectProvider<AutoTrader> bot;
 
-  public Api(AuthService auth, InstrumentService instruments, QuoteService quotes, CandleService candles,
+  public Api(InstrumentService instruments, QuoteService quotes, CandleService candles,
       WatchlistService watchlists, OrderService orders, PositionService positions, Repos.Orders orderRepo,
       Repos.Trades tradeRepo, Repos.Funds fundRepo, Events events, JournalService journal, ScanService scanner,
-      OptionChainService options, MarketHours hours, AutoTrader bot) {
-    this.auth = auth;
+      OptionChainService options, MarketHours hours,
+      org.springframework.beans.factory.ObjectProvider<AutoTrader> bot) {
     this.instruments = instruments;
     this.quotes = quotes;
     this.candles = candles;
@@ -87,27 +86,6 @@ public class Api {
   }
 
   // ------------------------------------------------------------------ auth and status
-
-  public record LoginRequest(String username, String password) {}
-
-  @PostMapping("/auth/login")
-  public ResponseEntity<?> login(@RequestBody LoginRequest r) {
-    String token = auth.login(r.username(), r.password());
-    if (token == null) return ResponseEntity.status(401).body(Map.of("error", "Wrong username or password"));
-    return ResponseEntity.ok(Map.of("token", token, "user", auth.username()));
-  }
-
-  @PostMapping("/auth/logout")
-  public Map<String, Object> logout(HttpServletRequest req) {
-    String h = req.getHeader("Authorization");
-    auth.logout(h != null && h.startsWith("Bearer ") ? h.substring(7) : null);
-    return Map.of("ok", true);
-  }
-
-  @GetMapping("/me")
-  public Map<String, Object> me(HttpServletRequest req) {
-    return Map.of("user", req.getAttribute("user"));
-  }
 
   @GetMapping("/health")
   public Map<String, Object> health() {
@@ -131,6 +109,7 @@ public class Api {
     m.put("indices", idx);
     m.put("lastEventId", events.lastId());
     m.put("practiceMode", hours.alwaysOpen());
+    m.put("autoTrader", bot.getIfAvailable() != null && bot.getIfAvailable().ownerId() == CurrentUser.id());
     return m;
   }
 
@@ -172,7 +151,7 @@ public class Api {
 
   @GetMapping("/watchlists")
   public List<WatchlistService.Watchlist> watchlists() {
-    return watchlists.all();
+    return watchlists.all(CurrentUser.id());
   }
 
   public record NameRequest(String name) {}
@@ -183,61 +162,62 @@ public class Api {
 
   @PostMapping("/watchlists")
   public WatchlistService.Watchlist createWatchlist(@RequestBody NameRequest r) {
-    return watchlists.create(r.name());
+    return watchlists.create(CurrentUser.id(), r.name());
   }
 
   @PatchMapping("/watchlists/{id}")
   public WatchlistService.Watchlist renameWatchlist(@PathVariable long id, @RequestBody NameRequest r) {
-    return watchlists.rename(id, r.name());
+    return watchlists.rename(CurrentUser.id(), id, r.name());
   }
 
   @DeleteMapping("/watchlists/{id}")
   public Map<String, Object> deleteWatchlist(@PathVariable long id) {
-    watchlists.delete(id);
+    watchlists.delete(CurrentUser.id(), id);
     return Map.of("ok", true);
   }
 
   @PostMapping("/watchlists/{id}/items")
   public WatchlistService.Watchlist addItem(@PathVariable long id, @RequestBody KeyRequest r) {
-    return watchlists.add(id, r.instrumentKey());
+    return watchlists.add(CurrentUser.id(), id, r.instrumentKey());
   }
 
   @DeleteMapping("/watchlists/{id}/items")
   public WatchlistService.Watchlist removeItem(@PathVariable long id, @RequestParam String key) {
-    return watchlists.remove(id, key);
+    return watchlists.remove(CurrentUser.id(), id, key);
   }
 
   @PutMapping("/watchlists/{id}/items")
   public WatchlistService.Watchlist reorder(@PathVariable long id, @RequestBody KeysRequest r) {
-    return watchlists.reorder(id, r.keys());
+    return watchlists.reorder(CurrentUser.id(), id, r.keys());
   }
 
   // ------------------------------------------------------------------ orders
 
   @PostMapping("/orders")
   public PaperOrder place(@RequestBody OrderRequest r) {
-    return orders.place(r);
+    return orders.place(CurrentUser.id(), r);
   }
 
   public record ModifyRequest(Integer qty, Double price, Double triggerPrice) {}
 
   @PatchMapping("/orders/{id}")
   public PaperOrder modify(@PathVariable long id, @RequestBody ModifyRequest r) {
-    return orders.modify(id, r.qty(), r.price(), r.triggerPrice());
+    return orders.modify(CurrentUser.id(), id, r.qty(), r.price(), r.triggerPrice());
   }
 
   @DeleteMapping("/orders/{id}")
   public PaperOrder cancel(@PathVariable long id) {
-    return orders.cancel(id);
+    return orders.cancel(CurrentUser.id(), id);
   }
 
   @GetMapping("/orders")
   public List<PaperOrder> orders(@RequestParam(required = false) String date) {
-    if ("all".equals(date)) return orderRepo.findTop200ByOrderByIdDesc();
+    long me = CurrentUser.id();
+    if ("all".equals(date)) return orderRepo.findTop200ByUserIdOrderByIdDesc(me);
     LocalDate d = date == null ? hours.today() : LocalDate.parse(date);
-    List<PaperOrder> list = new ArrayList<>(orderRepo.findByTradeDateOrderByIdDesc(d));
+    List<PaperOrder> list = new ArrayList<>(orderRepo.findByUserIdAndTradeDateOrderByIdDesc(me, d));
     // Working orders queued for a later session (AMO) also belong on today's screen.
-    for (PaperOrder o : orderRepo.findByStatusInOrderByIdAsc(List.of(com.downstocks.trading.OrderStatus.OPEN,
+    for (PaperOrder o : orderRepo.findByUserIdAndStatusInOrderByIdAsc(me, List.of(com.downstocks.trading.OrderStatus.OPEN,
         com.downstocks.trading.OrderStatus.TRIGGER_PENDING))) {
       if (list.stream().noneMatch(x -> x.id.equals(o.id))) list.add(0, o);
     }
@@ -247,11 +227,11 @@ public class Api {
   @GetMapping("/trades")
   public List<Trade> trades(@RequestParam(required = false) String date) {
     if ("all".equals(date)) {
-      List<Trade> all = new ArrayList<>(tradeRepo.findAllByOrderByIdAsc());
+      List<Trade> all = new ArrayList<>(tradeRepo.findByUserIdOrderByIdAsc(CurrentUser.id()));
       java.util.Collections.reverse(all);
       return all;
     }
-    return tradeRepo.findByTradeDateOrderByIdDesc(date == null ? hours.today() : LocalDate.parse(date));
+    return tradeRepo.findByUserIdAndTradeDateOrderByIdDesc(CurrentUser.id(), date == null ? hours.today() : LocalDate.parse(date));
   }
 
   public record ChargesRequest(String instrumentKey, Side side, Product product, int qty, double price) {}
@@ -270,7 +250,7 @@ public class Api {
     m.put("leverage", Margin.leverageLabel(i.type(), p));
     m.put("charges", c);
     m.put("chargesTotal", c.total());
-    m.put("available", orders.funds().available());
+    m.put("available", orders.funds(CurrentUser.id()).available());
     return m;
   }
 
@@ -278,24 +258,25 @@ public class Api {
 
   @GetMapping("/positions")
   public List<PositionService.PositionView> positions() {
-    return positions.positions();
+    return positions.positions(CurrentUser.id());
   }
 
   public record ExitRequest(String instrumentKey, Product product) {}
 
   @PostMapping("/positions/exit")
   public PaperOrder exit(@RequestBody ExitRequest r) {
-    return orders.exitPosition(r.instrumentKey(), r.product());
+    return orders.exitPosition(CurrentUser.id(), r.instrumentKey(), r.product());
   }
 
   @GetMapping("/holdings")
   public List<PositionService.HoldingView> holdings() {
-    return positions.holdings();
+    return positions.holdings(CurrentUser.id());
   }
 
   @GetMapping("/funds")
   public Map<String, Object> funds() {
-    return Map.of("summary", orders.funds(), "history", fundRepo.findAllByOrderByIdDesc());
+    long me = CurrentUser.id();
+    return Map.of("summary", orders.funds(me), "history", fundRepo.findByUserIdOrderByIdDesc(me));
   }
 
   public record AmountRequest(double amount, String note) {}
@@ -303,41 +284,42 @@ public class Api {
   @PostMapping("/funds/add")
   public OrderService.FundsView addFunds(@RequestBody AmountRequest r) {
     if (r.amount() <= 0) throw new OrderService.Rejected("Enter a positive amount to add");
-    return orders.addFunds(r.amount(), r.note());
+    return orders.addFunds(CurrentUser.id(), r.amount(), r.note());
   }
 
   @PostMapping("/funds/withdraw")
   public OrderService.FundsView withdraw(@RequestBody AmountRequest r) {
     if (r.amount() <= 0) throw new OrderService.Rejected("Enter a positive amount to withdraw");
-    return orders.addFunds(-r.amount(), r.note());
+    return orders.addFunds(CurrentUser.id(), -r.amount(), r.note());
   }
 
   @GetMapping("/events")
   public List<Events.Event> events(@RequestParam(defaultValue = "0") long after) {
-    return events.after(after);
+    return events.after(CurrentUser.id(), after);
   }
 
   // ------------------------------------------------------------------ journal, reports, scanner, options
 
   @GetMapping("/journal")
   public Map<String, Object> journal() {
-    return Map.of("entries", journal.list(), "stats", journal.stats());
+    long me = CurrentUser.id();
+    return Map.of("entries", journal.list(me), "stats", journal.stats(me));
   }
 
   @PatchMapping("/journal/{id}")
   public JournalEntry updateJournal(@PathVariable long id, @RequestBody JournalEntry patch) {
-    return journal.update(id, patch);
+    return journal.update(CurrentUser.id(), id, patch);
   }
 
   @PostMapping("/journal/skipped")
   public JournalEntry addSkipped(@RequestBody JournalEntry e) {
-    return journal.addSkipped(e);
+    return journal.addSkipped(CurrentUser.id(), e);
   }
 
   @GetMapping("/reports/pnl")
   public List<Map<String, Object>> pnlByDay() {
     Map<LocalDate, double[]> days = new java.util.TreeMap<>();
-    for (Trade t : tradeRepo.findAllByOrderByIdAsc()) {
+    for (Trade t : tradeRepo.findByUserIdOrderByIdAsc(CurrentUser.id())) {
       double[] d = days.computeIfAbsent(t.tradeDate, k -> new double[4]);
       d[0] += t.realisedPnl;
       d[1] += t.charges;
@@ -388,15 +370,23 @@ public class Api {
 
   // ------------------------------------------------------------------ auto-trader
 
+  /** The auto-trader runs only where it is switched on (never on the public site), and only for its owner. */
+  private AutoTrader myBot() {
+    AutoTrader b = bot.getIfAvailable();
+    if (b == null || b.ownerId() != CurrentUser.id()) throw new NotFound();
+    return b;
+  }
+
   @GetMapping("/bot")
   public AutoTrader.State botState() {
-    return bot.state();
+    return myBot().state();
   }
 
   @PutMapping("/bot")
   public AutoTrader.State botUpdate(@RequestBody AutoTrader.Settings s) {
-    bot.update(s);
-    return bot.state();
+    AutoTrader b = myBot();
+    b.update(s);
+    return b.state();
   }
 
   // ------------------------------------------------------------------ practice mode
@@ -406,6 +396,7 @@ public class Api {
   /** Only in practice mode: set a price by hand to rehearse fills when the market is closed. */
   @PostMapping("/practice/price")
   public Map<String, Object> setPrice(@RequestBody PriceRequest r) {
+    if (!CurrentUser.isAdmin()) throw new NotFound(); // prices are shared by everyone
     Instrument i = require(r.instrumentKey());
     Quote q = quotes.override(i.key(), r.ltp());
     orders.matchAll();
@@ -414,11 +405,15 @@ public class Api {
 
   @DeleteMapping("/practice/price")
   public Map<String, Object> clearPrice(@RequestParam String key) {
+    if (!CurrentUser.isAdmin()) throw new NotFound();
     quotes.clearOverride(key);
     return Map.of("ok", true);
   }
 
   // ------------------------------------------------------------------ helpers
+
+  /** Answered as 404, so features that are switched off look like they don't exist. */
+  public static class NotFound extends RuntimeException {}
 
   private Instrument require(String key) {
     Instrument i = instruments.get(key);

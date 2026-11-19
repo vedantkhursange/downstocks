@@ -6,35 +6,13 @@ import {
 import { api, enc, type Candle, type Instrument, type Order, type Position, type Trade } from '../api';
 import { compact, expiryLabel, money, pct, tone } from '../format';
 import { useApp, useQuote } from '../store';
+import { Drawings, type PositionPlan } from '../components/Drawings';
 
 const INTERVALS = ['1m', '3m', '5m', '15m', '30m', '1h', '1D', '1W'] as const;
 const IST = 19800; // the chart shows UTC, so shift times to display Indian time
 
-interface UserLine {
-  id: string;
-  price: number;
-  color: string;
-  label: string;
-}
-
 function cssVar(name: string) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-}
-
-function loadLines(key: string): UserLine[] {
-  try {
-    return JSON.parse(localStorage.getItem(`downstocks.lines.${key}`) ?? '[]');
-  } catch {
-    return [];
-  }
-}
-
-function saveLines(key: string, lines: UserLine[]) {
-  try {
-    localStorage.setItem(`downstocks.lines.${key}`, JSON.stringify(lines));
-  } catch {
-    /* ignore */
-  }
 }
 
 export function ChartPage() {
@@ -54,8 +32,6 @@ export function ChartPage() {
   const [loading, setLoading] = useState(true);
   const [showVwap, setShowVwap] = useState(true);
   const [showEma, setShowEma] = useState(false);
-  const [drawMode, setDrawMode] = useState(false);
-  const [lines, setLines] = useState<UserLine[]>(() => loadLines(key));
   const [orders, setOrders] = useState<Order[]>([]);
   const [trades, setTrades] = useState<Trade[]>([]);
   const [positions, setPositions] = useState<Position[]>([]);
@@ -69,10 +45,6 @@ export function ChartPage() {
   const emaSeries = useRef<ISeriesApi<'Line'> | null>(null);
   const priceLines = useRef<IPriceLine[]>([]);
   const fitted = useRef(false);
-  const drawRef = useRef(drawMode);
-  drawRef.current = drawMode;
-
-  useEffect(() => setLines(loadLines(key)), [key]);
   useEffect(() => {
     try {
       localStorage.setItem('downstocks.interval', interval);
@@ -104,6 +76,7 @@ export function ChartPage() {
       crosshair: { mode: CrosshairMode.Normal },
     });
     chart.current = c;
+    priceLines.current = []; // lines belonged to the previous chart
     candleSeries.current = c.addCandlestickSeries({
       upColor: cssVar('--up'), downColor: cssVar('--down'), borderVisible: false,
       wickUpColor: cssVar('--up'), wickDownColor: cssVar('--down'),
@@ -115,18 +88,6 @@ export function ChartPage() {
     c.subscribeCrosshairMove((p) => {
       const d = p.seriesData.get(candleSeries.current!) as { open: number; high: number; low: number; close: number; time: number } | undefined;
       setHover(d ? { t: d.time, o: d.open, h: d.high, l: d.low, c: d.close, v: 0, oi: 0 } : null);
-    });
-    c.subscribeClick((p) => {
-      if (!drawRef.current || !p.point || !candleSeries.current) return;
-      const price = candleSeries.current.coordinateToPrice(p.point.y);
-      if (price == null) return;
-      const rounded = Math.round(price * 100) / 100;
-      setLines((ls) => {
-        const next = [...ls, { id: String(Date.now()), price: rounded, color: '#a78bfa', label: `Level ${rounded}` }];
-        saveLines(key, next);
-        return next;
-      });
-      setDrawMode(false);
     });
     return () => {
       c.remove();
@@ -231,7 +192,7 @@ export function ChartPage() {
       }));
     markers.sort((a, b) => (a.time as number) - (b.time as number));
     candleSeries.current.setMarkers(markers);
-  }, [trades, candles]);
+  }, [trades, candles, theme]);
 
   // Price lines: working orders, position average and the user's own levels.
   useEffect(() => {
@@ -251,8 +212,7 @@ export function ChartPage() {
     for (const p of positions) {
       if (p.netQty !== 0) add(p.avgPrice, cssVar('--accent'), `AVG ${p.netQty > 0 ? 'LONG' : 'SHORT'} ${Math.abs(p.netQty)}`, LineStyle.Solid);
     }
-    for (const l of lines) add(l.price, l.color, l.label, LineStyle.Dotted);
-  }, [orders, positions, lines, candles.length]);
+  }, [orders, positions, candles.length, theme]);
 
   const inList = watchlists.some((w) => w.keys.includes(key));
   const addToList = async () => {
@@ -267,7 +227,32 @@ export function ChartPage() {
     }
   };
 
-  const tradable = ins && ins.type !== 'INDEX';
+  const tradable = !!ins && ins.type !== 'INDEX';
+  const tradePlan = (p: PositionPlan) => {
+    if (!ins) return;
+    const tick = ins.tick || 0.05;
+    const round = (n: number) => Math.round(Math.round(n / tick) * tick * 100) / 100;
+    const ltp = q?.ltp ?? 0;
+    const risk = Math.abs(p.entry - p.stop);
+    const lot = ins.lotSize || 1;
+    const raw = risk > 0 ? Math.floor(500 / risk) : lot;
+    const qty = lot > 1 ? Math.max(1, Math.floor(raw / lot)) * lot : Math.max(1, raw);
+    // Entry beyond the current price needs a stop order (a breakout); otherwise a limit order waits for a pullback.
+    const breakout = p.side === 'BUY' ? p.entry > ltp : p.entry < ltp;
+    openTicket({
+      instrument: { ...ins, ...(q ?? {}) },
+      side: p.side,
+      product: 'MIS',
+      orderType: breakout ? 'SL' : 'LIMIT',
+      triggerPrice: breakout ? round(p.entry) : undefined,
+      price: breakout ? round(p.entry + (p.side === 'BUY' ? 1 : -1) * risk * 0.3) : round(p.entry),
+      qty,
+      stopLoss: round(p.stop),
+      target: round(p.target),
+      setup: 'Chart plan',
+      plan: `${p.side === 'BUY' ? 'Long' : 'Short'} from ${p.entry}, stop ${p.stop}, target ${p.target} (drawn on the chart).`,
+    });
+  };
   const shown = hover ?? (candles.length ? candles[candles.length - 1] : null);
   const vol = candles.length ? candles[candles.length - 1].v : 0;
 
@@ -302,12 +287,6 @@ export function ChartPage() {
           </div>
           <label className="check"><input type="checkbox" checked={showVwap} onChange={(e) => setShowVwap(e.target.checked)} /> VWAP</label>
           <label className="check"><input type="checkbox" checked={showEma} onChange={(e) => setShowEma(e.target.checked)} /> EMA 20</label>
-          <button className={`btn sm ${drawMode ? 'primary' : ''}`} onClick={() => setDrawMode((d) => !d)} title="Click on the chart to add a horizontal level">
-            ― Line
-          </button>
-          {lines.length > 0 && (
-            <button className="btn sm ghost" onClick={() => { setLines([]); saveLines(key, []); }}>Clear lines</button>
-          )}
           <span className="small muted hide-sm" style={{ marginLeft: 'auto' }}>
             O {money(shown?.o)} H {money(shown?.h)} L {money(shown?.l)} C {money(shown?.c)} · Vol {compact(vol)}
           </span>
@@ -320,19 +299,9 @@ export function ChartPage() {
           {loading && <span>Loading…</span>}
           {!loading && !candles.length && <span>No candles for this interval yet.</span>}
         </div>
-        {drawMode && <div className="chart-hint">Click on the chart to place a level</div>}
-        {lines.length > 0 && (
-          <div className="chart-lines">
-            {lines.map((l) => (
-              <div key={l.id} className="line-chip">
-                <span style={{ color: l.color }}>―</span> {money(l.price)}
-                <button className="mini" style={{ height: 18, minWidth: 18, padding: 0 }}
-                  onClick={() => setLines((ls) => { const n = ls.filter((x) => x.id !== l.id); saveLines(key, n); return n; })}>✕</button>
-              </div>
-            ))}
-          </div>
-        )}
-        <div ref={box} style={{ position: 'absolute', inset: 0 }} />
+        <div ref={box} className="chart-plot" />
+        <Drawings key={key} chart={chart} series={candleSeries} candles={candles} interval={interval} storageKey={key} offset={IST}
+          onTrade={tradable ? tradePlan : undefined} />
       </div>
     </div>
   );

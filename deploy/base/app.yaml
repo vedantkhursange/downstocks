@@ -1,0 +1,74 @@
+# The DownStocks app (Spring Boot + the built React site in one image, made by Jib).
+# One replica: the matching engine and rate limits live in memory.
+apiVersion: v1
+kind: Service
+metadata:
+  name: downstocks
+  labels: { app: downstocks }
+spec:
+  selector: { app: downstocks }
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: downstocks
+  labels: { app: downstocks }
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate   # never two engines matching orders at the same time
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels: { app: downstocks }
+  template:
+    metadata:
+      labels: { app: downstocks }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+        - name: app
+          image: ghcr.io/vedantkhursange/downstocks
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef: { name: downstocks-config }
+            - secretRef: { name: downstocks-secrets }
+          env:
+            - name: SPRING_DATASOURCE_URL
+              value: jdbc:postgresql://postgres:5432/downstocks
+            - name: SPRING_DATASOURCE_USERNAME
+              value: downstocks
+            - name: JAVA_TOOL_OPTIONS
+              value: -XX:MaxRAMPercentage=70 -Duser.timezone=Asia/Kolkata
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: 8080 }
+            periodSeconds: 5
+            failureThreshold: 36   # up to 3 minutes for the first instruments download
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: 8080 }
+            periodSeconds: 20
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: 8080 }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 200m, memory: 512Mi }
+            limits: { cpu: "1", memory: 1Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: data      # instruments-file cache only; safe to lose
+          emptyDir: { sizeLimit: 200Mi }
+        - name: tmp
+          emptyDir: { sizeLimit: 100Mi }

@@ -1,0 +1,24 @@
+# Dev: http://130.210.4.172:30095, updated automatically on every merge to main.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: downstocks-dev
+resources:
+  - namespace.yaml
+  - ../../base
+patches:
+  - target: { kind: Service, name: downstocks }
+    patch: |-
+      - op: add
+        path: /spec/type
+        value: NodePort
+      - op: add
+        path: /spec/ports/0/nodePort
+        value: 30095
+configMapGenerator:
+  - name: downstocks-config
+    literals:
+      - DOWNSTOCKS_SECURE_COOKIE=false
+      - DOWNSTOCKS_MAIL_FROM=DownStocks <no-reply@downstocks.local>
+images:
+  - name: ghcr.io/vedantkhursange/downstocks
+    newTag: bootstrap   # CI replaces this with the git commit of each build

@@ -9,7 +9,11 @@ Built with **Java 21 + Spring Boot 3** and **React + TypeScript**.
 ## Features
 
 - **Watchlists:** several named lists of up to 100 symbols each, with live prices. Search stocks, indices, futures and options, and press `/` to focus search.
-- **Charts:** candlesticks from 1-minute to weekly with volume, session VWAP, EMA 20, and your own price levels. Your fills appear as buy/sell markers, and open orders and positions as lines.
+- **Charts:** candlesticks from 1-minute to weekly with volume, session VWAP and EMA 20. Your fills appear as buy/sell markers, and open orders and positions as lines.
+- **Drawing tools:** trend line, ray, extended line, horizontal line and ray, vertical line, parallel channel, rectangle, Fibonacci retracement, measure, arrow and text notes.
+  - Drawings are anchored to time and price, so they stay put when you pan, zoom or change interval. They are saved per stock in the database with your orders and trades, so they survive restarts and appear in any browser.
+  - Select a drawing to drag it or its handles, change its colour or delete it. Undo works with Ctrl/Cmd+Z, and a magnet snaps points to candle open/high/low/close.
+  - **Long and short position tools** draw entry, stop and target zones with R:R and the quantity for ₹500 risk. "Buy/Sell with this plan" opens a pre-filled bracket order.
 - **Orders:** Market, Limit, SL and SL-M for Intraday (MIS), Delivery (CNC) and Carry forward (NRML). After-market orders queue for the next session. You can modify and cancel.
 - **Bracket orders:** attach a stop-loss and a target to an entry. Both are placed when the entry fills, and one cancels the other, so a leftover exit never opens an accidental position.
 - **Risk tools:** risk/reward in the order ticket, "size by risk" (₹ risk → quantity), and margin and charges previews.

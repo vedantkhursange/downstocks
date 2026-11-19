@@ -144,6 +144,16 @@ function savedTheme(): 'dark' | 'light' {
   return window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
 }
 
+function applyTheme(t: 'dark' | 'light') {
+  document.documentElement.dataset.theme = t;
+  try {
+    localStorage.setItem('downstocks.theme', t);
+  } catch {
+    /* ignore */
+  }
+  return t;
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status | null>(null);
   const [funds, setFunds] = useState<Funds | null>(null);
@@ -151,18 +161,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [ticket, setTicket] = useState<TicketInit | null>(null);
   const [version, setVersion] = useState(0);
-  const [theme, setThemeState] = useState<'dark' | 'light'>(savedTheme);
+  const [theme, setThemeState] = useState<'dark' | 'light'>(() => applyTheme(savedTheme()));
+  // Switch the page colours first, then re-render, so the chart reads the new colours when it redraws.
+  const setTheme = useCallback((t: 'dark' | 'light') => setThemeState(applyTheme(t)), []);
   const lastEvent = useRef<number | null>(null);
   const localId = useRef(-1);
 
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    try {
-      localStorage.setItem('downstocks.theme', theme);
-    } catch {
-      /* ignore */
-    }
-  }, [theme]);
+
 
   const toast = useCallback((level: Toast['level'], text: string) => {
     const id = localId.current--;
@@ -238,7 +243,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       closeTicket: () => setTicket(null),
       version,
       theme,
-      setTheme: setThemeState,
+      setTheme,
     }),
     [status, funds, watchlists, reloadWatchlists, refreshFunds, toasts, toast, dismiss, ticket, version, theme],
   );

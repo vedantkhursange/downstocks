@@ -16,7 +16,8 @@ public final class WebConfig {
 
   @Controller
   public static class Spa {
-    @GetMapping({"/", "/{p:[^.]*}", "/{p:[^.]*}/{q:[^.]*}", "/{p:[^.]*}/{q:[^.]*}/{r:[^.]*}"})
+    // The first segment is never "api": an unknown API path gets a 404, not the web page.
+    @GetMapping({"/", "/{p:(?!api$)[^.]*}", "/{p:(?!api$)[^.]*}/{q:[^.]*}", "/{p:(?!api$)[^.]*}/{q:[^.]*}/{r:[^.]*}"})
     public String index() {
       return "forward:/index.html";
     }
@@ -31,15 +32,34 @@ public final class WebConfig {
       return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
     }
 
-    @ExceptionHandler({IllegalArgumentException.class, IllegalStateException.class})
-    public ResponseEntity<Map<String, Object>> bad(RuntimeException e) {
-      return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+    @ExceptionHandler(com.downstocks.auth.RateLimiter.TooMany.class)
+    public ResponseEntity<Map<String, Object>> tooMany(RuntimeException e) {
+      return ResponseEntity.status(429).body(Map.of("error", e.getMessage()));
+    }
+
+    @ExceptionHandler(Api.NotFound.class)
+    public ResponseEntity<Map<String, Object>> notFound(RuntimeException e) {
+      return ResponseEntity.status(404).body(Map.of("error", "Not found"));
+    }
+
+    @ExceptionHandler(org.springframework.orm.ObjectOptimisticLockingFailureException.class)
+    public ResponseEntity<Map<String, Object>> conflict(RuntimeException e) {
+      return ResponseEntity.status(409).body(Map.of("error", "Your account changed at the same moment. Please try again."));
+    }
+
+    @ExceptionHandler({IllegalArgumentException.class, IllegalStateException.class,
+        org.springframework.http.converter.HttpMessageNotReadableException.class,
+        java.time.format.DateTimeParseException.class})
+    public ResponseEntity<Map<String, Object>> bad(Exception e) {
+      String msg = e instanceof IllegalArgumentException || e instanceof IllegalStateException ? e.getMessage() : "Bad request";
+      return ResponseEntity.badRequest().body(Map.of("error", msg == null ? "Bad request" : msg));
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> other(Exception e) {
       log.warn("Request failed", e);
-      return ResponseEntity.status(500).body(Map.of("error", "Something went wrong: " + e.getMessage()));
+      // Never echo internal error text to the public; the log has the details.
+      return ResponseEntity.status(500).body(Map.of("error", "Something went wrong. Please try again."));
     }
   }
 }

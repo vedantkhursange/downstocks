@@ -37,6 +37,7 @@ import org.springframework.stereotype.Service;
  * no entries after 14:30. Exits are the bracket orders, and intraday positions square off at 15:20.
  */
 @Service
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name = "downstocks.auto-trader.enabled", havingValue = "true")
 public class AutoTrader {
   private static final Logger log = LoggerFactory.getLogger(AutoTrader.class);
   public static final String SETUP = "Auto: flag breakout";
@@ -57,6 +58,8 @@ public class AutoTrader {
   private final MarketHours hours;
   private final Events events;
   private final Path settingsFile;
+  /** The one account this bot trades for. It is a personal tool, switched off on the public site. */
+  private final long ownerId;
   private volatile Settings settings;
   private final Map<String, Watch> watching = new LinkedHashMap<>();
   private final Deque<LogLine> logLines = new ArrayDeque<>();
@@ -64,7 +67,9 @@ public class AutoTrader {
   private long lastFullScan = 0;
 
   public AutoTrader(ScanService scanner, OrderService orders, QuoteService quotes, JournalService.Entries journal, MarketHours hours,
-      Events events, @Value("${DOWNSTOCKS_DATA:../data}") String dataDir) {
+      Events events, @Value("${DOWNSTOCKS_DATA:../data}") String dataDir,
+      @Value("${downstocks.auto-trader.user-id}") long ownerId) {
+    this.ownerId = ownerId;
     this.scanner = scanner;
     this.orders = orders;
     this.quotes = quotes;
@@ -131,11 +136,15 @@ public class AutoTrader {
     log.info("[auto] {}", text);
   }
 
+  public long ownerId() {
+    return ownerId;
+  }
+
   /** Bot trades today, counted from the journal so a restart does not reset the limit. */
   private int tradesToday() {
     LocalDate today = hours.today();
     int n = 0;
-    for (JournalEntry j : journal.findAll()) {
+    for (JournalEntry j : journal.findByUserId(ownerId)) {
       if (SETUP.equals(j.setup) && today.equals(j.tradeDate) && !"SKIPPED".equals(j.status)) n++;
     }
     return n;
@@ -221,7 +230,7 @@ public class AutoTrader {
         continue;
       }
       int qty = (int) Math.floor(s.riskPerTrade() / risk);
-      double budget = orders.funds().available() * 0.9;
+      double budget = orders.funds(ownerId).available() * 0.9;
       qty = (int) Math.min(qty, Math.floor(budget / (ltp * 0.2)));
       if (qty < 1) {
         say(w.symbol() + ": not enough funds for even 1 share, skipped");
@@ -232,12 +241,12 @@ public class AutoTrader {
           + "Entry ~%.2f, stop %.2f, target %.2f (1.5R), risk ~₹%.0f.", f.boxLow(), f.breakout(), w.foundAt(),
           closed.time().substring(11, 16), closed.c(), closed.v(), f.triggerVolume(), ltp, f.stop(), target, risk * qty);
       try {
-        PaperOrder o = orders.place(new OrderRequest(w.key(), Side.BUY, Product.MIS, OrderType.MARKET, qty, 0, 0, false,
+        PaperOrder o = orders.place(ownerId, new OrderRequest(w.key(), Side.BUY, Product.MIS, OrderType.MARKET, qty, 0, 0, false,
             f.stop(), target, SETUP, plan));
         watching.put(w.symbol(), new Watch(w.symbol(), w.key(), f, w.foundAt(), "TRADED",
             String.format("bought %d @ %.2f, stop %.2f, target %.2f", qty, o.avgPrice, f.stop(), target)));
         say(String.format("%s: BUY %d at market (~%.2f). Stop %.2f, target %.2f.", w.symbol(), qty, o.avgPrice, f.stop(), target));
-        events.add("success", "Auto-trader bought " + qty + " " + w.symbol(), o.id);
+        events.add(ownerId, "success", "Auto-trader bought " + qty + " " + w.symbol(), o.id);
       } catch (OrderService.Rejected e) {
         say(w.symbol() + ": order rejected: " + e.getMessage());
         watching.put(w.symbol(), new Watch(w.symbol(), w.key(), f, w.foundAt(), "SKIPPED", e.getMessage()));

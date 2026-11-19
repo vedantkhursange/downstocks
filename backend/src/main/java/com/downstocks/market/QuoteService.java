@@ -91,6 +91,10 @@ public class QuoteService {
     return out;
   }
 
+  public int cachedCount() {
+    return quotes.size();
+  }
+
   /** Cached quote only, without marking demand or fetching. */
   public Quote peek(String key) {
     return quotes.get(key);
