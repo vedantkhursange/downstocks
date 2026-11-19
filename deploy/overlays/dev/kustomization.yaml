@@ -21,4 +21,4 @@ configMapGenerator:
       - DOWNSTOCKS_MAIL_FROM=DownStocks <no-reply@downstocks.local>
 images:
   - name: ghcr.io/vedantkhursange/downstocks
-    newTag: bootstrap   # CI replaces this with the git commit of each build
+    newTag: d6d6b7ca5105074f7b280b1e8d412f8f31bffd36
