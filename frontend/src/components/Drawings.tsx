@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode, type RefObject } from 'react';
 import type { IChartApi, ISeriesApi, Logical } from 'lightweight-charts';
-import type { Candle } from '../api';
+import { api, enc, type Candle } from '../api';
 
 /**
  * Drawing tools for the chart: trend lines, rays, horizontal and vertical lines, channels, boxes,
@@ -98,13 +98,51 @@ export function Drawings({ chart, series, candles, interval, storageKey, offset,
   const times = useMemo(() => candles.map((c) => c.t + offset), [candles, offset]);
   const barSec = INTERVAL_SEC[interval] ?? 300;
 
+  // Drawings live in the server database (with your orders and trades); the browser keeps a copy so the
+  // chart shows them instantly. Nothing is saved back until the server copy has been read, so an old
+  // browser copy can never overwrite newer drawings.
+  const synced = useRef(false);
+  const drawingsRef = useRef(drawings);
+  drawingsRef.current = drawings;
+  const lastSaved = useRef<string>('');
+  const [syncError, setSyncError] = useState(false);
   useEffect(() => {
+    let alive = true;
+    api.get<{ saved: boolean; json?: string }>(`/drawings?key=${enc(storageKey)}`)
+      .then((r) => {
+        if (!alive) return;
+        if (r.saved && r.json) {
+          lastSaved.current = r.json;
+          setDrawings(JSON.parse(r.json) as Drawing[]);
+        } else if (drawingsRef.current.length) {
+          // First time on the server: upload what this browser had.
+          lastSaved.current = JSON.stringify(drawingsRef.current);
+          api.put(`/drawings?key=${enc(storageKey)}`, drawingsRef.current).catch(() => setSyncError(true));
+        }
+        synced.current = true;
+      })
+      .catch(() => alive && setSyncError(true));
+    return () => {
+      alive = false;
+    };
+  }, [storageKey]);
+
+  useEffect(() => {
+    const json = JSON.stringify(drawings);
     try {
-      localStorage.setItem(storageName(storageKey), JSON.stringify(drawings));
+      localStorage.setItem(storageName(storageKey), json);
     } catch {
       /* storage full or blocked */
     }
-  }, [drawings, storageKey]);
+    if (!synced.current || drag) return; // save once a drag ends, not on every mouse move
+    if (json === lastSaved.current) return;
+    const h = window.setTimeout(() => {
+      api.put(`/drawings?key=${enc(storageKey)}`, drawings)
+        .then(() => { lastSaved.current = json; setSyncError(false); })
+        .catch(() => setSyncError(true));
+    }, 400);
+    return () => window.clearTimeout(h);
+  }, [drawings, storageKey, drag]);
   useEffect(() => localStorage.setItem('downstocks.magnet', magnet ? 'on' : 'off'), [magnet]);
 
   // ---- time <-> bar index (fractional, extrapolated past both ends)
@@ -393,6 +431,10 @@ export function Drawings({ chart, series, candles, interval, storageKey, offset,
         <div className="chart-hint">
           {TOOLS.find((t) => t.id === tool)?.label}: {hintFor(tool, draft)} · Esc to cancel
         </div>
+      )}
+
+      {syncError && tool === 'cursor' && (
+        <div className="chart-hint">Drawings couldn't be saved to the server; kept in this browser for now</div>
       )}
 
       {sel && !drag && (

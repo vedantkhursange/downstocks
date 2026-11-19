@@ -28,6 +28,7 @@ public class AuthFilter extends OncePerRequestFilter {
   @Override
   protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
       throws ServletException, IOException {
+    res.setHeader("Cache-Control", "no-store"); // live data: never let the browser reuse an old answer
     String header = req.getHeader("Authorization");
     String token = header != null && header.startsWith("Bearer ") ? header.substring(7) : req.getParameter("token");
     String user = auth.userFor(token);

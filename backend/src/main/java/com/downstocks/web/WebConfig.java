@@ -16,7 +16,8 @@ public final class WebConfig {
 
   @Controller
   public static class Spa {
-    @GetMapping({"/", "/{p:[^.]*}", "/{p:[^.]*}/{q:[^.]*}", "/{p:[^.]*}/{q:[^.]*}/{r:[^.]*}"})
+    // The first segment is never "api": an unknown API path gets a 404, not the web page.
+    @GetMapping({"/", "/{p:(?!api$)[^.]*}", "/{p:(?!api$)[^.]*}/{q:[^.]*}", "/{p:(?!api$)[^.]*}/{q:[^.]*}/{r:[^.]*}"})
     public String index() {
       return "forward:/index.html";
     }
