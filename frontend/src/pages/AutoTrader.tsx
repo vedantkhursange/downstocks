@@ -84,7 +84,7 @@ export function AutoTraderPage() {
         <div className="card">
           <div className="card-h"><h2>Watching</h2><span className="small muted">flags found by the scanner</span></div>
           {(data?.watching ?? []).length === 0 ? (
-            <div className="empty"><b>Nothing on watch</b>{data?.settings.enabled ? 'Scans every 3 minutes during market hours.' : 'Switch it on to start scanning.'}</div>
+            <div className="empty"><b>Nothing on watch</b>{data?.settings.enabled ? 'Scans every 5 minutes from the earliest entry time.' : 'Switch it on to start scanning.'}</div>
           ) : (
             <div className="table-wrap">
               <table className="t">

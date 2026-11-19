@@ -155,7 +155,7 @@ public class AutoTrader {
     if (now.isBefore(LocalTime.parse(s.earliest()))) return;
     boolean entriesAllowed = now.isBefore(LocalTime.parse(s.cutoff())) && tradesToday() < s.maxTradesPerDay();
     try {
-      if (System.currentTimeMillis() - lastFullScan > 180_000 && entriesAllowed) {
+      if (System.currentTimeMillis() - lastFullScan > 300_000 && entriesAllowed) {
         lastFullScan = System.currentTimeMillis();
         discover(s);
       }

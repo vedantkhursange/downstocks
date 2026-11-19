@@ -90,11 +90,12 @@ public class WatchlistService implements QuoteDemand {
     return allKeys;
   }
 
+  /**
+   * Only the index tickers are always live. Watchlist rows refresh while someone is looking at them
+   * (the web app asks for them), which keeps Yahoo traffic low when nobody has the page open.
+   */
   private void refresh() {
-    Set<String> keys = new HashSet<>();
-    for (Watchlist w : lists.findAll()) keys.addAll(w.keys);
-    keys.addAll(DEFAULT_INDICES);
-    allKeys = keys;
+    allKeys = Set.copyOf(DEFAULT_INDICES);
   }
 
   public List<Watchlist> all() {

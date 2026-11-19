@@ -46,7 +46,8 @@ function TicketForm({ onClose, status, toast, refreshFunds }: {
   const ltp = q?.ltp ?? (ins as { ltp?: number }).ltp ?? 0;
   const needsPrice = orderType === 'LIMIT' || orderType === 'SL';
   const needsTrigger = orderType === 'SL' || orderType === 'SLM';
-  const entryRef = needsPrice ? parseFloat(price) || 0 : needsTrigger ? parseFloat(trigger) || ltp : ltp;
+  // A stop order fills near its trigger, a limit order at its price, a market order at the last price.
+  const entryRef = needsTrigger ? parseFloat(trigger) || ltp : needsPrice ? parseFloat(price) || 0 : ltp;
   const stopN = parseFloat(stop) || 0;
   const targetN = parseFloat(target) || 0;
   const riskPer = bracket && stopN > 0 && entryRef > 0 ? Math.abs(entryRef - stopN) : 0;

@@ -40,7 +40,8 @@ public class QuoteService {
   private final ObjectProvider<QuoteDemand> demands;
   private final Map<String, Quote> quotes = new ConcurrentHashMap<>();
   private final Map<String, Long> wanted = new ConcurrentHashMap<>();
-  private final Map<String, Double> prevCloses = new ConcurrentHashMap<>();
+  /** Previous session per instrument: {close, volume, oi}. */
+  private final Map<String, double[]> prevCloses = new ConcurrentHashMap<>();
   private final Set<String> inFlight = ConcurrentHashMap.newKeySet();
   private final ExecutorService pool = Executors.newFixedThreadPool(8);
   private volatile LocalDate prevCloseDay = LocalDate.MIN;
@@ -120,16 +121,19 @@ public class QuoteService {
     Set<String> keys = new HashSet<>();
     wanted.entrySet().removeIf(e -> now - e.getValue() > WANT_MS);
     keys.addAll(wanted.keySet());
-    demands.orderedStream().forEach(d -> keys.addAll(d.keysNeedingQuotes()));
-    // Outside market hours prices do not move, so refresh far less often.
-    long minAge = hours.isOpen() ? 2_500 : 60_000;
+    Set<String> pinned = new HashSet<>();
+    demands.orderedStream().forEach(d -> pinned.addAll(d.keysNeedingQuotes()));
+    keys.addAll(pinned);
+    // Open orders and positions refresh fastest; screens a bit slower; nothing moves after hours.
+    boolean open = hours.isOpen();
     List<String> due = keys.stream()
         .filter(k -> !inFlight.contains(k))
         .filter(k -> {
           Quote q = quotes.get(k);
           long age = q == null ? Long.MAX_VALUE : now - q.updated();
           Instrument i = instruments.get(k);
-          long need = i != null && i.isDerivative() ? Math.max(minAge, 5_000) : minAge;
+          long need = !open ? 60_000 : pinned.contains(k) ? 2_500 : 5_000;
+          if (i != null && i.isDerivative()) need = Math.max(need, 5_000);
           return age >= need;
         })
         .sorted(Comparator.comparingLong(k -> quotes.containsKey(k) ? quotes.get(k).updated() : 0))
@@ -190,10 +194,12 @@ public class QuoteService {
   private Quote fromUpstox(Instrument ins) throws Exception {
     String key = URLEncoder.encode(ins.key(), StandardCharsets.UTF_8).replace("+", "%20");
     JsonNode candles = http.getJson(UPSTOX + "/intraday/" + key + "/minutes/1").path("data").path("candles");
-    double prev = prevClose(ins);
+    double[] day = prevSession(ins);
+    double prev = day[0];
     if (!candles.isArray() || candles.isEmpty()) {
+      // Before the open: show the last session's close, volume and open interest.
       if (prev <= 0) return null;
-      return new Quote(ins.key(), prev, prev, prev, prev, prev, 0, 0, System.currentTimeMillis(), "upstox");
+      return new Quote(ins.key(), prev, prev, prev, prev, prev, (long) day[1], (long) day[2], System.currentTimeMillis(), "upstox");
     }
     // Upstox returns the newest candle first: [time, open, high, low, close, volume, oi].
     JsonNode last = candles.get(0);
@@ -209,8 +215,8 @@ public class QuoteService {
         last.size() > 6 ? last.get(6).asLong() : 0, System.currentTimeMillis(), "upstox");
   }
 
-  /** Previous trading day's close from Upstox daily candles, cached for the day. */
-  private double prevClose(Instrument ins) {
+  /** Previous trading day's close, volume and OI from Upstox daily candles, cached for the day. */
+  private double[] prevSession(Instrument ins) {
     LocalDate today = hours.today();
     if (!today.equals(prevCloseDay)) {
       prevCloses.clear();
@@ -222,12 +228,14 @@ public class QuoteService {
         JsonNode candles = http.getJson(UPSTOX + "/" + key + "/days/1/" + today + "/" + today.minusDays(12))
             .path("data").path("candles");
         for (JsonNode c : candles) {
-          if (!c.get(0).asText().startsWith(today.toString())) return c.get(4).asDouble();
+          if (!c.get(0).asText().startsWith(today.toString())) {
+            return new double[] {c.get(4).asDouble(), c.get(5).asDouble(), c.size() > 6 ? c.get(6).asDouble() : 0};
+          }
         }
       } catch (Exception e) {
         log.debug("No previous close for {}: {}", k, e.getMessage());
       }
-      return 0.0;
+      return new double[] {0, 0, 0};
     });
   }
 }

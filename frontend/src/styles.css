@@ -275,7 +275,9 @@ table.t tfoot td { font-weight: 700; background: var(--panel-2); }
   .tickers .ticker:nth-child(n + 2) { display: none; }
   .hide-sm { display: none !important; }
   .page { padding: 10px; }
-  .g2, .g3, .g4 { grid-template-columns: minmax(0, 1fr); }
+  .g2, .g3 { grid-template-columns: minmax(0, 1fr); }
+  .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .stat { padding: 10px 12px; }
   .stat .value { font-size: 17px; }
   .ticket-wrap { padding: 0; align-items: flex-end; }
   .ticket { width: 100%; border-radius: 14px 14px 0 0; max-height: 92dvh; }

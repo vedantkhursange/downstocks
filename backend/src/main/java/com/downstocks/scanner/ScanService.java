@@ -93,8 +93,8 @@ public class ScanService {
       if (q.path("close").path(i).isNull() || q.path("volume").path(i).asLong() <= 0) continue;
       long t = ts.get(i).asLong();
       LocalDateTime ist = LocalDateTime.ofInstant(Instant.ofEpochSecond(t), MarketHours.IST);
-      bars.add(new Bar(t, ist.toString(), q.path("open").path(i).asDouble(), q.path("high").path(i).asDouble(),
-          q.path("low").path(i).asDouble(), q.path("close").path(i).asDouble(), q.path("volume").path(i).asLong()));
+      bars.add(new Bar(t, ist.toString(), r2(q.path("open").path(i).asDouble()), r2(q.path("high").path(i).asDouble()),
+          r2(q.path("low").path(i).asDouble()), r2(q.path("close").path(i).asDouble()), q.path("volume").path(i).asLong()));
     }
     if (bars.isEmpty()) throw new IllegalStateException("no candles");
     List<LocalDate> days = bars.stream().map(b -> LocalDate.parse(b.time().substring(0, 10))).distinct().toList();
@@ -196,7 +196,7 @@ public class ScanService {
     if (risk <= 0) return null;
     double target = tickRound(entry + 1.5 * risk, tick);
     int qty = (int) Math.max(1, Math.floor(500 / risk));
-    return new Flag(tb.get(bestStart).time().substring(11, 16), end - bestStart + 1, boxHigh, boxLow, breakout, stop,
+    return new Flag(tb.get(bestStart).time().substring(11, 16), end - bestStart + 1, r2(boxHigh), r2(boxLow), r2(breakout), stop,
         entry, target, r2(pushPct), r2(ratio), quiet, quiet * 2, qty);
   }
 

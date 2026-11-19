@@ -42,7 +42,7 @@ export function ScannerPage() {
       stopLoss: f.stop,
       target: f.target,
       setup: 'Flag breakout',
-      plan: `Box ${f.boxLow}–${f.boxHigh} since ${f.boxStart} (${f.boxBars} bars). Push ${f.pushPct}% on ${f.volumeRatio}x volume. Wait for a 5m close above ${f.breakout} on ${f.triggerVolume}+ volume.`,
+      plan: `Box ${money(f.boxLow)}–${money(f.boxHigh)} since ${f.boxStart} (${f.boxBars} bars). Push ${f.pushPct}% on ${f.volumeRatio}x volume. Stop-entry above ${money(f.breakout)}; stop ${money(f.stop)}, target ${money(f.target)}.`,
     });
   };
 
