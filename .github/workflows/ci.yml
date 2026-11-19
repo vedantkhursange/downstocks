@@ -25,7 +25,7 @@ jobs:
           distribution: temurin
           java-version: 21
       - name: Cache Maven repository
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .cache/m2
           key: m2-${{ hashFiles('backend/pom.xml') }}
@@ -67,7 +67,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: .cache/m2
           key: m2-${{ hashFiles('backend/pom.xml') }}
