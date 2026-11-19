@@ -33,15 +33,17 @@ Rollback = revert the bot commit (or pick the previous tag) and ArgoCD rolls bac
 ## 4. One-time setup (each step needs your OK first)
 
 1. **GitHub repo** `vedantkhursange/downstocks` (private), push `main`.
-2. **Image access**: either make the `downstocks` package public on GitHub, or create a pull secret on the server:
+2. **Image access**: done 2026-11-19 by copying `ghcr-login-secret` from `orangy-dev` into `downstocks-dev` and
+   attaching it to that namespace's default service account. To use a separate token instead:
    `sudo kubectl -n downstocks-dev create secret docker-registry ghcr-pull --docker-server=ghcr.io --docker-username=<you> --docker-password=<read:packages token>`
    and add `imagePullSecrets: [{name: ghcr-pull}]` to `deploy/base/app.yaml`.
-3. **ArgoCD repo access** (private repo): add the repo in ArgoCD with a read-only deploy key.
+3. **ArgoCD repo access**: done 2026-11-19. A read-only deploy key ("ArgoCD on Oracle") is on the GitHub repo;
+   its private half is the `repo-downstocks` secret in the `argocd` namespace.
 4. **Secrets** (on the server, typed at the keyboard):
    `scp deploy/scripts/create-secrets.sh ubuntu@130.210.4.172:~ && ssh ubuntu@130.210.4.172 ./create-secrets.sh downstocks-dev`
    Use a Gmail **app password** (or Resend SMTP) for login-code emails.
 5. **ArgoCD app**: `sudo kubectl apply -f deploy/argocd/downstocks-dev.yaml`
-6. **Oracle firewall**: allow TCP **30095** in the VCN security list (and `iptables` on the node if it filters).
+6. **Oracle firewall**: nothing to do. The node and security list already allow NodePorts 30000–32767.
 
 ## 5. Safety rules for the shared server
 

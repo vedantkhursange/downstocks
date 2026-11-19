@@ -8,7 +8,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/vedantkhursange/downstocks.git
+    repoURL: git@github.com:vedantkhursange/downstocks.git   # read with the read-only deploy key
     targetRevision: main
     path: deploy/overlays/dev
   destination:
