@@ -6,3 +6,4 @@ backend/src/main/resources/static/
 frontend/dist/
 .DS_Store
 *.log
+.local-data/

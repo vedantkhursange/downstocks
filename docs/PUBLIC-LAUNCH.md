@@ -207,6 +207,64 @@ personal app keeps running unchanged on your Mac.
 
 ## 3. Hosting
 
+### Decision (2026-11-19): build locally, then dev on the existing Oracle server, domain only at prod
+1. **Finish everything locally first** (worktree, port 8095, own Postgres in a container).
+2. **Dev environment** on the Oracle Cloud k3s node that already runs Orange Express, reached
+   by IP: `http://130.210.4.172:<nodePort>`. ₹0 extra.
+   - Node: ARM64 (aarch64), 2 cores, 11 GB RAM (about 7.5 GB free), disk 80% full (about 9 GB free).
+     DownStocks needs about 1 GB RAM (app plus its own small Postgres), so it fits.
+   - Own namespace `downstocks-dev` with CPU/memory **limits**, so it can never starve
+     Orange Express. Its own Postgres with a persistent volume (not `emptyDir`).
+   - NodePort **30095** (taken already: 30080/30081, 30300/30301, 30808, 30443, 31237). The Oracle
+     security list must allow that port. **That's a change in your Oracle account, so I'll ask first.**
+     Alternative: a second Cloudflare Tunnel hostname later, when there's a domain.
+   - Dev is plain HTTP by IP, so the browser will say "Not secure". Fine for testing. No real
+     passwords there.
+3. **Production**: buy the domain, then HTTPS through Cloudflare (Tunnel, as Orange Express does) on the
+   same node or a separate one if load grows.
+
+### Pipeline: modern, fast, nothing to babysit (not the old Jenkins setup)
+
+```
+git push / PR ──▶ GitHub Actions
+                   ├─ backend tests (JUnit + Testcontainers Postgres)   cached Maven repo
+                   ├─ frontend typecheck + tests + Vite build           cached npm
+                   ├─ security: Trivy image scan, Dependabot updates
+                   └─ on merge to main:
+                        Jib builds the image straight from Maven (no Dockerfile, no Docker daemon),
+                        native linux/arm64, layered so a code-only change uploads ~1 MB
+                        → push ghcr.io/<you>/downstocks:<git-sha>   (immutable tag per commit)
+                        → bump the tag in deploy/overlays/dev/kustomization.yaml (bot commit)
+                                     │
+                 ArgoCD (already on the cluster) watches deploy/ ─▶ syncs namespace downstocks-dev
+                   rolling update with readiness/liveness probes (Actuator), auto-rollback on failure
+```
+
+Why this is better than the Orange Express pipeline:
+- **No Jenkins server** to run. (The Orange Express Jenkins keeps its jobs in `emptyDir`, so a
+  pod restart wipes them.) GitHub Actions runners are free and nothing lives on your node.
+- **One tag per commit** instead of a reused `dev-latest`: you always know what's running, and a
+  rollback is "sync the previous commit" in ArgoCD.
+- **Manifests in the same repo** (`deploy/`) instead of a git submodule with a token inside.
+- **Jib** layers dependencies, resources and classes separately, so rebuilds are seconds, not
+  minutes.
+- **Secrets** are created on the cluster once (`kubectl create secret`, typed by you on the server),
+  never in git or chat.
+- Prod later = a `deploy/overlays/prod` folder with **manual** sync (a button you press).
+
+### Two environments: dev → prod
+| | dev (`downstocks-dev`) | prod (`downstocks-prod`, later) |
+|---|---|---|
+| Updates | automatically on every merge to `main` | only when you **promote** |
+| Address | `http://130.210.4.172:30095` | your domain over HTTPS |
+| Data | test data, can be reset | real users, nightly backups |
+| Market data | free feeds, invite-only | licensed source (§5) |
+
+**Promote** = copy the image tag that's been tested in dev into `deploy/overlays/prod`
+(a small PR you approve), then press Sync in ArgoCD. It's the same image, not a rebuild, so what
+you tested is exactly what goes live. Later changes start in dev again and get promoted the same way.
+Each environment has its own database, secrets and config. Nothing is shared between them.
+
 The app has **always-on background jobs**: the matching engine (every 1 s), quote poller (every
 2 s), expiry checks, and the auto-trader. So it needs a server that **never sleeps**.
 "Scale to zero" platforms (Cloud Run default, Render free tier) would freeze open orders.
@@ -305,8 +363,10 @@ different:**
 2. Postgres + Flyway, Dockerfile, docker-compose (§2, §3).
 3. Local test in the worktree on port **8095** with its own data/database. The live app on 8090
    isn't touched.
-4. Rent one VPS, buy the domain, set up Cloudflare DNS + Resend (**each needs your yes first**).
-5. Deploy staging, invite friends with an **invite code** required at sign-up.
+4. GitHub repo + Actions + ArgoCD app for `downstocks-dev` on the existing Oracle node
+   (**repo creation, push, opening the port and creating cluster secrets each need your yes first**).
+5. Deploy dev by IP, invite friends with an **invite code** required at sign-up.
+   Domain, Cloudflare and Resend come at the production step.
 6. Auto-trader off, legal pages up, admin page, backups running.
 
 ### Phase B: Free public launch

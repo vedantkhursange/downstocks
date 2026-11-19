@@ -15,6 +15,10 @@ public class JournalEntry {
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   public Long id;
 
+  /** Owner of this row. Every query is scoped to it. */
+  @com.fasterxml.jackson.annotation.JsonIgnore
+  public Long userId;
+
   public Instant createdAt;
   public LocalDate tradeDate;
   public String groupId;

@@ -13,11 +13,15 @@ import java.time.LocalDate;
 
 /** A simulated order. Entities in DownStocks use public fields to stay short; JPA and Jackson both read them. */
 @Entity
-@Table(name = "paper_order", indexes = @Index(columnList = "status"))
+@Table(name = "paper_order")
 public class PaperOrder {
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   public Long id;
+
+  /** Owner of this row. Every query is scoped to it. */
+  @com.fasterxml.jackson.annotation.JsonIgnore
+  public Long userId;
 
   public Instant createdAt;
   public Instant updatedAt;

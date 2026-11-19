@@ -82,13 +82,13 @@ public class PositionService {
     return instrumentKey + "#" + product;
   }
 
-  /** Every book, replayed from all fills in order. */
-  public Map<String, Book> books() {
-    return replay(trades.findAllByOrderByIdAsc());
+  /** Every book of one user, replayed from their fills in order. */
+  public Map<String, Book> books(long userId) {
+    return replay(trades.findByUserIdOrderByIdAsc(userId));
   }
 
-  public Book book(String instrumentKey, Product product) {
-    Map<String, Book> all = replay(trades.findByInstrumentKeyOrderByIdAsc(instrumentKey));
+  public Book book(long userId, String instrumentKey, Product product) {
+    Map<String, Book> all = replay(trades.findByUserIdAndInstrumentKeyOrderByIdAsc(userId, instrumentKey));
     return all.getOrDefault(bookKey(instrumentKey, product), new Book(instrumentKey, product));
   }
 
@@ -130,10 +130,10 @@ public class PositionService {
   }
 
   /** Today's positions plus open carry-forward positions; delivery stock bought earlier lives in holdings. */
-  public List<PositionView> positions() {
+  public List<PositionView> positions(long userId) {
     LocalDate today = hours.today();
     List<PositionView> out = new ArrayList<>();
-    for (Book b : books().values()) {
+    for (Book b : books(userId).values()) {
       boolean tradedToday = today.equals(b.lastTradeDate) || b.buyQty + b.sellQty > 0;
       boolean open = b.net != 0 && b.product != Product.CNC;
       if (!tradedToday && !open) continue;
@@ -149,9 +149,9 @@ public class PositionService {
     return out;
   }
 
-  public List<HoldingView> holdings() {
+  public List<HoldingView> holdings(long userId) {
     List<HoldingView> out = new ArrayList<>();
-    for (Book b : books().values()) {
+    for (Book b : books(userId).values()) {
       if (b.product != Product.CNC || b.net <= 0) continue;
       Quote q = quotes.get(b.key);
       double ltp = q == null ? b.avg : q.ltp();
