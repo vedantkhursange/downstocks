@@ -76,6 +76,7 @@ export function ChartPage() {
       crosshair: { mode: CrosshairMode.Normal },
     });
     chart.current = c;
+    priceLines.current = []; // lines belonged to the previous chart
     candleSeries.current = c.addCandlestickSeries({
       upColor: cssVar('--up'), downColor: cssVar('--down'), borderVisible: false,
       wickUpColor: cssVar('--up'), wickDownColor: cssVar('--down'),
@@ -191,7 +192,7 @@ export function ChartPage() {
       }));
     markers.sort((a, b) => (a.time as number) - (b.time as number));
     candleSeries.current.setMarkers(markers);
-  }, [trades, candles]);
+  }, [trades, candles, theme]);
 
   // Price lines: working orders, position average and the user's own levels.
   useEffect(() => {
@@ -211,7 +212,7 @@ export function ChartPage() {
     for (const p of positions) {
       if (p.netQty !== 0) add(p.avgPrice, cssVar('--accent'), `AVG ${p.netQty > 0 ? 'LONG' : 'SHORT'} ${Math.abs(p.netQty)}`, LineStyle.Solid);
     }
-  }, [orders, positions, candles.length]);
+  }, [orders, positions, candles.length, theme]);
 
   const inList = watchlists.some((w) => w.keys.includes(key));
   const addToList = async () => {

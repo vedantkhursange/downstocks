@@ -21,8 +21,8 @@ export interface PositionPlan { side: 'BUY' | 'SELL'; entry: number; stop: numbe
 const NEED: Record<Kind, number> = {
   trend: 2, ray: 2, extended: 2, arrow: 2, hline: 1, hray: 1, vline: 1, channel: 3, rect: 2, fib: 2, long: 1, short: 1, measure: 2, text: 1,
 };
-const COLORS = ['#a78bfa', '#38bdf8', '#22c55e', '#f87171', '#f59e0b', '#e6edf7', '#64748b'];
-const DEFAULT_COLOR: Partial<Record<Kind, string>> = { rect: '#38bdf8', fib: '#f59e0b', measure: '#38bdf8', text: '#e6edf7', channel: '#38bdf8' };
+const COLORS = ['#a78bfa', '#38bdf8', '#22c55e', '#f87171', '#f59e0b', 'var(--text)', '#64748b'];
+const DEFAULT_COLOR: Partial<Record<Kind, string>> = { rect: '#38bdf8', fib: '#f59e0b', measure: '#38bdf8', text: 'var(--text)', channel: '#38bdf8' };
 const FIB = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 const INTERVAL_SEC: Record<string, number> = { '1m': 60, '3m': 180, '5m': 300, '15m': 900, '30m': 1800, '1h': 3600, '1D': 86400, '1W': 604800 };
 const UP = 'rgba(34,197,94,', DOWN = 'rgba(248,113,113,';
@@ -638,7 +638,7 @@ function AxisLabel({ x, y, w, text, color }: { x: number; y: number; w: number; 
   return (
     <g pointerEvents="none">
       <rect x={x} y={y - 9} width={Math.max(w, 56)} height={18} fill={color} rx={2} />
-      <text x={x + 5} y={y + 4} fontSize={11} fill="#0b1220" fontWeight={600}>{text}</text>
+      <text x={x + 5} y={y + 4} fontSize={11} fill="var(--panel)" fontWeight={600}>{text}</text>
     </g>
   );
 }
@@ -648,7 +648,7 @@ function TimeLabel({ x, y, text, color }: { x: number; y: number; text: string; 
   return (
     <g pointerEvents="none">
       <rect x={x - w / 2} y={y + 2} width={w} height={18} fill={color} rx={2} />
-      <text x={x} y={y + 15} fontSize={11} fill="#0b1220" fontWeight={600} textAnchor="middle">{text}</text>
+      <text x={x} y={y + 15} fontSize={11} fill="var(--panel)" fontWeight={600} textAnchor="middle">{text}</text>
     </g>
   );
 }
