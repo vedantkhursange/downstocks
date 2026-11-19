@@ -1,0 +1,103 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Cache Maven repository
+        uses: actions/cache@v4
+        with:
+          path: .cache/m2
+          key: m2-${{ hashFiles('backend/pom.xml') }}
+          restore-keys: m2-
+      - name: Frontend typecheck and build
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npx tsc -b
+          npx vite build
+      - name: Backend tests (embedded PostgreSQL)
+        working-directory: backend
+        run: mvn -B verify
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: surefire-reports
+          path: backend/target/surefire-reports
+
+  image:
+    # Only after tests pass on main: build the image, scan it, and point dev at it.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/downstocks
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/cache@v4
+        with:
+          path: .cache/m2
+          key: m2-${{ hashFiles('backend/pom.xml') }}
+          restore-keys: m2-
+      - name: Build web app
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund && npx vite build
+      - name: Build and push image with Jib (linux/arm64 + amd64)
+        working-directory: backend
+        run: >-
+          mvn -B -DskipTests package jib:build
+          -Djib.image=$IMAGE:${{ github.sha }}
+          -Djib.to.tags=main
+          -Djib.to.auth.username=${{ github.actor }}
+          -Djib.to.auth.password=${{ secrets.GITHUB_TOKEN }}
+      - name: Scan image for known vulnerabilities
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ env.IMAGE }}:${{ github.sha }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '0'
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+      - name: Point dev at this build (ArgoCD syncs it)
+        run: |
+          sed -i -E "s/^(\s+newTag: ).*/\1${GITHUB_SHA}/" deploy/overlays/dev/kustomization.yaml
+          git config user.name "downstocks-ci"
+          git config user.email "downstocks-ci@users.noreply.github.com"
+          git add deploy/overlays/dev/kustomization.yaml
+          git commit -m "Deploy ${GITHUB_SHA::7} to dev [skip ci]" || exit 0
+          git push

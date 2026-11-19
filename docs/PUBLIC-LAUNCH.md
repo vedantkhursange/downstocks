@@ -4,8 +4,9 @@ Goal: turn DownStocks from a one-person app on a Mac into a **free public websit
 can sign up and learn trading with virtual money, like a real broker's app but with no real money,
 no KYC and no real orders.
 
-Status: planning only (written 2026-11-19 on branch `feature/public-site`). Nothing has been
-bought, created or deployed. Prices below are rough, from web searches in Nov 2026, and
+Status (2026-11-19, branch `feature/public-site`): multi-user accounts with OTP login, Postgres +
+Flyway, the public pages, Kubernetes manifests and the CI pipeline are built and tested locally
+(see `docs/DEPLOY.md`). Nothing has been bought, created, pushed or deployed. Prices below are rough, from web searches in Nov 2026, and
 need checking on each provider's own pricing page before you pay for anything.
 
 ---

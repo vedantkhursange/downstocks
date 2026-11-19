@@ -1,0 +1,47 @@
+# Nightly pg_dump at 02:30 IST, keeping the last 7 days on a small volume.
+# Copy them off the server too (see docs/DEPLOY.md), since the server disk is a single point of failure.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: backups
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: pg-backup
+spec:
+  schedule: "0 21 * * *"   # 21:00 UTC = 02:30 IST
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: dump
+              image: postgres:16.4-alpine
+              env:
+                - name: PGPASSWORD
+                  valueFrom: { secretKeyRef: { name: downstocks-secrets, key: SPRING_DATASOURCE_PASSWORD } }
+              command: ["/bin/sh", "-c"]
+              args:
+                - >-
+                  set -e;
+                  f=/backups/downstocks-$(date +%Y%m%d-%H%M).sql.gz;
+                  pg_dump -h postgres -U downstocks downstocks | gzip > "$f";
+                  ls -1t /backups/downstocks-*.sql.gz | tail -n +8 | xargs -r rm -f;
+                  echo "saved $f"
+              resources:
+                limits: { cpu: 200m, memory: 256Mi }
+              volumeMounts:
+                - { name: backups, mountPath: /backups }
+          volumes:
+            - name: backups
+              persistentVolumeClaim: { claimName: backups }
