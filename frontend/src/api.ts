@@ -1,22 +1,24 @@
-// Typed client for the DownStocks API. The session token lives in localStorage so you stay logged in.
+// Typed client for the DownStocks API. The login session is an HttpOnly cookie the browser sends by
+// itself; scripts on the page can't read it. Every request carries X-DownStocks, which the server
+// requires on writes so other websites can't submit forms on your behalf.
 
-const TOKEN = 'downstocks.token';
-
-export function getToken(): string | null {
-  try {
-    return localStorage.getItem(TOKEN);
-  } catch {
-    return null;
-  }
+export interface Me {
+  id: number;
+  name: string;
+  role: 'USER' | 'ADMIN';
+  hasPassword: boolean;
+  createdAt: string;
+  email?: string;
+  phone?: string;
 }
 
-export function setToken(t: string | null) {
-  try {
-    if (t) localStorage.setItem(TOKEN, t);
-    else localStorage.removeItem(TOKEN);
-  } catch {
-    /* storage blocked: the session lasts until reload */
-  }
+let currentUserId: number | null = null;
+/** Remembered so per-browser caches (like chart drawings) are kept apart for each person. */
+export function setCurrentUser(id: number | null) {
+  currentUserId = id;
+}
+export function userScope(): string {
+  return currentUserId == null ? 'anon' : `u${currentUserId}`;
 }
 
 export class ApiError extends Error {
@@ -31,14 +33,23 @@ export function setUnauthorizedHandler(fn: () => void) {
 }
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const headers: Record<string, string> = {};
-  const token = getToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
+  const headers: Record<string, string> = { 'X-DownStocks': '1' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  const res = await fetch(`/api${path}`, { method, headers, cache: 'no-store', body: body === undefined ? undefined : JSON.stringify(body) });
+  const res = await fetch(`/api${path}`, {
+    method,
+    headers,
+    cache: 'no-store',
+    credentials: 'same-origin',
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
   const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
-  if (res.status === 401 && path !== '/auth/login') onUnauthorized();
+  let data: { error?: string } | null = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = null;
+  }
+  if (res.status === 401 && !path.startsWith('/auth/')) onUnauthorized();
   if (!res.ok) throw new ApiError(data?.error ?? `Request failed (${res.status})`, res.status);
   return data as T;
 }
@@ -96,6 +107,7 @@ export interface Status {
   indices: QuoteView[];
   lastEventId: number;
   practiceMode: boolean;
+  autoTrader: boolean;
 }
 
 export interface Watchlist {

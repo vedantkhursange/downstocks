@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode, type RefObject } from 'react';
 import type { IChartApi, ISeriesApi, Logical } from 'lightweight-charts';
-import { api, enc, type Candle } from '../api';
+import { api, enc, userScope, type Candle } from '../api';
 
 /**
  * Drawing tools for the chart: trend lines, rays, horizontal and vertical lines, channels, boxes,
@@ -47,17 +47,15 @@ const TOOLS: { id: Tool; label: string; key?: string; icon: ReactNode }[] = [
   { id: 'text', label: 'Text note', icon: I(<><path d="M4 4h12M10 4v13" strokeWidth="2" /></>) },
 ];
 
+// The browser's copy is kept per person, so two people sharing a browser never see (or upload) each other's drawings.
 function storageName(key: string) {
-  return `downstocks.drawings.${key}`;
+  return `downstocks.${userScope()}.drawings.${key}`;
 }
 
 function load(key: string): Drawing[] {
   try {
     const raw = localStorage.getItem(storageName(key));
-    if (raw) return JSON.parse(raw);
-    // Older builds saved flat levels under a different name: bring them across as horizontal lines.
-    const old = JSON.parse(localStorage.getItem(`downstocks.lines.${key}`) ?? '[]') as { id: string; price: number; color: string }[];
-    return old.map((l) => ({ id: l.id, kind: 'hline' as const, pts: [{ t: 0, p: l.price }], color: l.color }));
+    return raw ? JSON.parse(raw) : [];
   } catch {
     return [];
   }
