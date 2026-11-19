@@ -186,10 +186,22 @@ table.t tfoot td { font-weight: 700; background: var(--panel-2); }
 .chart-head .title { font-size: 16px; font-weight: 700; }
 .chart-tools { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--border); background: var(--panel-2); flex-wrap: wrap; }
 .chart-box { position: relative; min-height: 0; }
-.chart-box .legend { position: absolute; left: 12px; top: 8px; z-index: 3; font-size: 11.5px; pointer-events: none; display: flex; gap: 10px; flex-wrap: wrap; color: var(--muted); }
+.chart-box .legend { position: absolute; left: 52px; top: 8px; z-index: 3; font-size: 11.5px; pointer-events: none; display: flex; gap: 10px; flex-wrap: wrap; color: var(--muted); }
 .chart-hint { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 4; background: var(--warn-soft); color: var(--warn); padding: 4px 10px; border-radius: 99px; font-weight: 600; font-size: 12px; }
-.chart-lines { position: absolute; right: 70px; top: 8px; z-index: 3; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; max-height: 60%; overflow: auto; }
-.chart-lines .line-chip { display: flex; gap: 6px; align-items: center; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 2px 6px; font-size: 11px; }
+.chart-plot { position: absolute; top: 0; right: 0; bottom: 0; left: 40px; }
+.draw-layer { position: absolute; top: 0; right: 0; bottom: 0; left: 40px; width: calc(100% - 40px); height: 100%; z-index: 2; pointer-events: none; overflow: hidden; }
+.draw-layer [data-drawing] { touch-action: none; }
+.draw-layer.drawing { pointer-events: all; cursor: crosshair; touch-action: none; }
+.draw-bar { position: absolute; left: 0; top: 0; bottom: 0; width: 40px; z-index: 4; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; background: var(--panel-2); border-right: 1px solid var(--border); overflow-y: auto; scrollbar-width: none; }
+.draw-bar::-webkit-scrollbar { display: none; }
+.draw-bar button { width: 32px; height: 30px; flex-shrink: 0; display: grid; place-items: center; border-radius: 6px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+.draw-bar button:hover:not(:disabled) { background: var(--raise); color: var(--text); }
+.draw-bar button.active { background: var(--accent-soft); color: var(--accent); }
+.draw-bar button:disabled { opacity: 0.35; cursor: default; }
+.draw-bar .sep { width: 22px; height: 1px; background: var(--border); margin: 4px 0; flex-shrink: 0; }
+.draw-edit { position: absolute; left: 50%; top: 34px; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 6px; padding: 5px 8px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); max-width: calc(100% - 60px); flex-wrap: wrap; justify-content: center; }
+.draw-edit .swatch { width: 18px; height: 18px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
+.draw-edit .swatch.on { border-color: var(--text); }
 
 /* ---------------------------------------------------------------- order ticket */
 .ticket-wrap { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-start; justify-content: center; padding: 70px 16px 16px; background: rgba(3, 7, 18, 0.45); }
@@ -281,5 +293,9 @@ table.t tfoot td { font-weight: 700; background: var(--panel-2); }
   .stat .value { font-size: 17px; }
   .ticket-wrap { padding: 0; align-items: flex-end; }
   .ticket { width: 100%; border-radius: 14px 14px 0 0; max-height: 92dvh; }
-  .chart-lines { display: none; }
+  .draw-bar { width: 36px; }
+  .draw-bar button { width: 30px; height: 28px; }
+  .chart-plot, .draw-layer { left: 36px; }
+  .draw-layer { width: calc(100% - 36px); }
+  .draw-edit { top: 30px; }
 }
