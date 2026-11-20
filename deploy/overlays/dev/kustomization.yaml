@@ -21,4 +21,4 @@ configMapGenerator:
       - DOWNSTOCKS_MAIL_FROM=DownStocks <no-reply@downstocks.local>
 images:
   - name: ghcr.io/vedantkhursange/downstocks
-    newTag: 44ccfd51f97d97098e449fb3cb471a2cfeb51947
+    newTag: 8e9122fadcacfaa495227afe30c414fa77551b8b
