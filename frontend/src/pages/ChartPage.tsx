@@ -18,7 +18,7 @@ function cssVar(name: string) {
 export function ChartPage() {
   const key = decodeURIComponent(useParams().key ?? '');
   const navigate = useNavigate();
-  const { openTicket, watchlists, reloadWatchlists, toast, version, theme } = useApp();
+  const { openTicket, watchlists, reloadWatchlists, toast, version, theme, guest } = useApp();
   const q = useQuote(key);
   const [ins, setIns] = useState<Instrument | null>(null);
   const [interval, setIntervalName] = useState<(typeof INTERVALS)[number]>(() => {
@@ -59,10 +59,11 @@ export function ChartPage() {
 
   // Orders, fills and positions for markers and lines.
   useEffect(() => {
+    if (guest) return;
     api.get<Order[]>('/orders').then((o) => setOrders(o.filter((x) => x.instrumentKey === key))).catch(() => {});
     api.get<Trade[]>('/trades?date=all').then((t) => setTrades(t.filter((x) => x.instrumentKey === key))).catch(() => {});
     api.get<Position[]>('/positions').then((p) => setPositions(p.filter((x) => x.instrumentKey === key))).catch(() => {});
-  }, [key, version]);
+  }, [key, version, guest]);
 
   // Create the chart once per page.
   useEffect(() => {
@@ -270,7 +271,7 @@ export function ChartPage() {
             </div>
             <div className="small muted ellipsis">{ins?.name}</div>
           </div>
-          {!inList && <button className="btn sm" onClick={addToList}>+ Watchlist</button>}
+          {!inList && !guest && <button className="btn sm" onClick={addToList}>+ Watchlist</button>}
           {ins?.type === 'EQ' && <button className="btn sm hide-sm" onClick={() => navigate(`/options?u=${enc(ins.symbol)}`)}>Option chain</button>}
           {tradable && (
             <>
@@ -300,7 +301,7 @@ export function ChartPage() {
           {!loading && !candles.length && <span>No candles for this interval yet.</span>}
         </div>
         <div ref={box} className="chart-plot" />
-        <Drawings key={key} chart={chart} series={candleSeries} candles={candles} interval={interval} storageKey={key} offset={IST}
+        <Drawings key={key} chart={chart} series={candleSeries} candles={candles} interval={interval} storageKey={key} offset={IST} serverSync={!guest}
           onTrade={tradable ? tradePlan : undefined} />
       </div>
     </div>

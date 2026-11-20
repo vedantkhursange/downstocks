@@ -109,11 +109,32 @@ public class Api {
     m.put("indices", idx);
     m.put("lastEventId", events.lastId());
     m.put("practiceMode", hours.alwaysOpen());
-    m.put("autoTrader", bot.getIfAvailable() != null && bot.getIfAvailable().ownerId() == CurrentUser.id());
+    Long me = CurrentUser.idOrNull();
+    m.put("autoTrader", me != null && bot.getIfAvailable() != null && bot.getIfAvailable().ownerId() == me);
     return m;
   }
 
   // ------------------------------------------------------------------ market data
+
+  /** Indices and popular stocks with live prices, for the public home and markets pages. */
+  @GetMapping("/market/overview")
+  public Map<String, Object> overview() {
+    List<String> idxKeys = List.of("NSE_INDEX|Nifty 50", "NSE_INDEX|Nifty Bank", "BSE_INDEX|SENSEX",
+        "NSE_INDEX|Nifty Fin Service", "NSE_INDEX|India VIX");
+    List<String> stockKeys = new ArrayList<>();
+    for (String s : com.downstocks.market.WatchlistService.DEFAULT_STOCKS) {
+      Instrument i = instruments.equity(s);
+      if (i != null) stockKeys.add(i.key());
+    }
+    List<String> all = new ArrayList<>(idxKeys);
+    all.addAll(stockKeys);
+    Map<String, Quote> qs = quotes.getAll(all);
+    Map<String, Object> m = new LinkedHashMap<>();
+    m.put("indices", idxKeys.stream().filter(k -> instruments.get(k) != null).map(k -> quoteView(instruments.get(k), qs.get(k))).toList());
+    m.put("stocks", stockKeys.stream().map(k -> quoteView(instruments.get(k), qs.get(k))).toList());
+    m.put("session", hours.status());
+    return m;
+  }
 
   @GetMapping("/instruments/search")
   public List<Map<String, Object>> search(@RequestParam String q, @RequestParam(defaultValue = "30") int limit) {

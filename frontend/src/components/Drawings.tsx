@@ -71,6 +71,8 @@ interface Props {
   candles: Candle[];
   interval: string;
   storageKey: string;
+  /** False for visitors who are not logged in: drawings stay in this browser only. */
+  serverSync?: boolean;
   offset: number; // seconds added to candle times for display
   onTrade?: (plan: PositionPlan) => void;
 }
@@ -79,7 +81,7 @@ type Drag =
   | { mode: 'move'; id: string; start: { l: number; p: number }; orig: Drawing }
   | { mode: 'handle'; id: string; idx: number; orig: Drawing };
 
-export function Drawings({ chart, series, candles, interval, storageKey, offset, onTrade }: Props) {
+export function Drawings({ chart, series, candles, interval, storageKey, offset, onTrade, serverSync = true }: Props) {
   const svg = useRef<SVGSVGElement>(null);
   const [drawings, setDrawings] = useState<Drawing[]>(() => load(storageKey));
   const [tool, setTool] = useState<Tool>('cursor');
@@ -105,6 +107,7 @@ export function Drawings({ chart, series, candles, interval, storageKey, offset,
   const lastSaved = useRef<string>('');
   const [syncError, setSyncError] = useState(false);
   useEffect(() => {
+    if (!serverSync) return;
     let alive = true;
     api.get<{ saved: boolean; json?: string }>(`/drawings?key=${enc(storageKey)}`)
       .then((r) => {
@@ -123,7 +126,7 @@ export function Drawings({ chart, series, candles, interval, storageKey, offset,
     return () => {
       alive = false;
     };
-  }, [storageKey]);
+  }, [storageKey, serverSync]);
 
   useEffect(() => {
     const json = JSON.stringify(drawings);

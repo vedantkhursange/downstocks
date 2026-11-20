@@ -52,7 +52,8 @@ public class WatchlistService implements QuoteDemand {
     java.util.Optional<Watchlist> findByIdAndUserId(Long id, Long userId);
   }
 
-  private static final List<String> DEFAULT_STOCKS = List.of(
+  /** Popular large and mid caps: new users' first watchlist, and the public market page. */
+  public static final List<String> DEFAULT_STOCKS = List.of(
       "RELIANCE", "HDFCBANK", "ICICIBANK", "SBIN", "INFY", "TCS", "TATASTEEL", "ITC", "LT", "AXISBANK",
       "BHARTIARTL", "KOTAKBANK", "MARUTI", "CIPLA", "FORTIS", "COFORGE", "MCX", "IREDA", "BAJFINANCE", "TMPV");
   private static final List<String> DEFAULT_INDICES = List.of(

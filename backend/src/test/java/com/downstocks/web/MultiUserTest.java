@@ -164,6 +164,18 @@ class MultiUserTest {
   }
 
   @Test
+  void loggedOutVisitorsCanBrowseMarketData() throws Exception {
+    assertEquals(200, get("/api/status", null).status());
+    assertEquals(200, get("/api/market/overview", null).status());
+    assertEquals(200, get("/api/quotes?keys=" + java.net.URLEncoder.encode(RELIANCE, java.nio.charset.StandardCharsets.UTF_8), null).status());
+    assertEquals(200, get("/api/instruments/search?q=REL", null).status());
+    // ...but nothing personal, and no writes
+    assertEquals(401, get("/api/watchlists", null).status());
+    assertEquals(401, get("/api/drawings?key=x", null).status());
+    assertEquals(401, post("/api/watchlists", Map.of("name", "x"), null).status());
+  }
+
+  @Test
   void writesWithoutTheCsrfHeaderAreRefused() throws Exception {
     String a = signUp("csrf@test.dev", "Csrf");
     assertEquals(403, call("POST", "/api/funds/add", Map.of("amount", 10), a, false).status());

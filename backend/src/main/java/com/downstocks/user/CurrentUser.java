@@ -19,6 +19,11 @@ public final class CurrentUser {
     return (Long) v;
   }
 
+  /** The logged-in user's id, or null for a visitor browsing the public market pages. */
+  public static Long idOrNull() {
+    return (Long) attrs().getAttribute(ATTR_ID, RequestAttributes.SCOPE_REQUEST);
+  }
+
   public static boolean isAdmin() {
     return User.Role.ADMIN.equals(attrs().getAttribute(ATTR_ROLE, RequestAttributes.SCOPE_REQUEST));
   }

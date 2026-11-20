@@ -124,6 +124,8 @@ interface AppState {
   version: number;
   theme: 'dark' | 'light';
   setTheme: (t: 'dark' | 'light') => void;
+  /** A visitor who is not logged in: market data only, and "Buy"/"Sell" asks them to sign up. */
+  guest: boolean;
 }
 
 const Ctx = createContext<AppState | null>(null);
@@ -154,7 +156,7 @@ function applyTheme(t: 'dark' | 'light') {
   return t;
 }
 
-export function AppProvider({ children }: { children: ReactNode }) {
+export function AppProvider({ children, guest = false }: { children: ReactNode; guest?: boolean }) {
   const [status, setStatus] = useState<Status | null>(null);
   const [funds, setFunds] = useState<Funds | null>(null);
   const [watchlists, setWatchlists] = useState<Watchlist[]>([]);
@@ -178,12 +180,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const dismiss = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
 
   const refreshFunds = useCallback(() => {
+    if (guest) return;
     api.get<{ summary: Funds }>('/funds').then((f) => setFunds(f.summary)).catch(() => {});
-  }, []);
+  }, [guest]);
 
   const reloadWatchlists = useCallback(async () => {
+    if (guest) return;
     setWatchlists(await api.get<Watchlist[]>('/watchlists'));
-  }, []);
+  }, [guest]);
 
   useEffect(() => {
     quoteHub.start();
@@ -202,7 +206,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
     };
     const pollEvents = async () => {
-      if (lastEvent.current === null) return;
+      if (guest || lastEvent.current === null) return;
       try {
         const ev = await api.get<EventItem[]>(`/events?after=${lastEvent.current}`);
         if (!alive || !ev.length) return;
@@ -226,7 +230,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       window.clearInterval(c);
       quoteHub.stop();
     };
-  }, [refreshFunds, reloadWatchlists]);
+  }, [refreshFunds, reloadWatchlists, guest]);
 
   const value = useMemo<AppState>(
     () => ({
@@ -244,8 +248,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       version,
       theme,
       setTheme,
+      guest,
     }),
-    [status, funds, watchlists, reloadWatchlists, refreshFunds, toasts, toast, dismiss, ticket, version, theme],
+    [status, funds, watchlists, reloadWatchlists, refreshFunds, toasts, toast, dismiss, ticket, version, theme, guest],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
