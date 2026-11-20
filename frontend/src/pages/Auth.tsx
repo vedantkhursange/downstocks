@@ -79,8 +79,9 @@ export function AuthPage({ mode, onDone }: { mode: 'login' | 'signup'; onDone: (
 
   /** Sends Firebase's proof to our server. A new account may still need name/terms (step 'profile'). */
   const finishFirebase = async (how: Via) => {
+    // Google: clicking "Continue with Google" accepts the terms shown right under the button.
     const r = await api.post<{ needsProfile?: boolean; user?: Me }>('/auth/firebase', {
-      idToken: idToken.current, name: name || undefined, acceptTerms: terms, invite: invite || undefined,
+      idToken: idToken.current, name: name || undefined, acceptTerms: how === 'google' || terms, invite: invite || undefined,
     });
     if (r.needsProfile) {
       setVia(how);
@@ -196,6 +197,10 @@ export function AuthPage({ mode, onDone }: { mode: 'login' | 'signup'; onDone: (
             <button type="button" className="btn google-btn" onClick={google} disabled={busy}>
               <GoogleIcon /> Continue with Google
             </button>
+            <p className="small faint" style={{ margin: '8px 0 0', textAlign: 'center' }}>
+              By continuing, you agree to the <Link to="/terms" target="_blank">Terms</Link> and{' '}
+              <Link to="/privacy" target="_blank">Privacy policy</Link>, and understand DownStocks is paper trading with virtual money.
+            </p>
             <div className="or"><span>or</span></div>
           </>
         )}
