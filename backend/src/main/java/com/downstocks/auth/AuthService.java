@@ -136,6 +136,52 @@ public class AuthService {
     return new CodeResult(false, startSession(u, ip, userAgent), u);
   }
 
+  /**
+   * Mobile login: Firebase has already checked the SMS code; {@code phone} is the number it verified.
+   * Same rules as {@link #verifyCode}: an existing account logs in, a new number needs name and terms.
+   */
+  public CodeResult verifyPhone(String phone, String name, boolean acceptTerms, String invite, String ip, String userAgent) {
+    return verifiedLogin(indianMobile(phone), name, acceptTerms, invite, ip, userAgent);
+  }
+
+  /** "Sign in with Google": Google has verified the email, so no code is needed. */
+  public CodeResult verifyGoogle(String email, String name, boolean acceptTerms, String invite, String ip, String userAgent) {
+    Identity.Contact c = Identity.parse(email);
+    if (c.type() != Identity.Type.EMAIL) throw new IllegalArgumentException("Google didn't share an email address.");
+    return verifiedLogin(c, name, acceptTerms, invite, ip, userAgent);
+  }
+
+  private CodeResult verifiedLogin(Identity.Contact c, String name, boolean acceptTerms, String invite, String ip, String userAgent) {
+    limiter.check("verify-ip:" + ip, 30, 900_000, "Too many attempts. Try again in 15 minutes.");
+    Optional<Identity> existing = identities.findByTypeAndValue(c.type(), c.value());
+    if (existing.isPresent()) {
+      User u = users.findById(existing.get().userId).orElseThrow();
+      return new CodeResult(false, startSession(u, ip, userAgent), u);
+    }
+    if (name == null || name.isBlank()) return new CodeResult(true, null, null);
+    if (!acceptTerms) throw new IllegalArgumentException("Please accept the Terms and the paper-trading notice to continue.");
+    if (!inviteOk(invite)) throw new IllegalArgumentException("DownStocks is invite-only for now. Check your invite code.");
+    boolean admin = c.type() == Identity.Type.EMAIL && adminEmails.contains(c.value());
+    User u = lifecycle.create(c, cleanName(name), null, admin);
+    return new CodeResult(false, startSession(u, ip, userAgent), u);
+  }
+
+  /** Adds a mobile number Firebase has verified to a logged-in account. */
+  public void addVerifiedPhone(long userId, String phone) {
+    Identity.Contact c = indianMobile(phone);
+    if (identities.findByTypeAndValue(c.type(), c.value()).isPresent()) {
+      throw new IllegalArgumentException("That number is already in use");
+    }
+    lifecycle.addIdentity(userId, c);
+  }
+
+  private static Identity.Contact indianMobile(String phone) {
+    if (phone == null || !phone.startsWith("+91")) throw new IllegalArgumentException("Only Indian mobile numbers (+91) are supported for now.");
+    Identity.Contact c = Identity.parse(phone);
+    if (c.type() != Identity.Type.PHONE) throw new IllegalArgumentException("Only Indian mobile numbers (+91) are supported for now.");
+    return c;
+  }
+
   private boolean inviteOk(String invite) {
     return inviteCode.isEmpty() || (invite != null && MessageDigest.isEqual(
         invite.trim().getBytes(StandardCharsets.UTF_8), inviteCode.getBytes(StandardCharsets.UTF_8)));

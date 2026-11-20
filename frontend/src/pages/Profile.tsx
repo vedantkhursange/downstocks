@@ -1,5 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { ConfirmationResult } from 'firebase/auth';
 import { api, type Me } from '../api';
+import { confirmSms, indianMobile, sendSms, type FirebaseWeb } from '../firebase';
 import { useApp } from '../store';
 
 /** Your details, a second login (email or mobile), password, log out everywhere, delete account. */
@@ -13,6 +15,12 @@ export function ProfilePage({ me, onChange, onLoggedOut }: { me: Me; onChange: (
   const [codeSent, setCodeSent] = useState(false);
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
+  const [fb, setFb] = useState<FirebaseWeb | null>(null);
+  const sms = useRef<ConfirmationResult | null>(null);
+  useEffect(() => {
+    api.get<{ phone: boolean; firebase?: FirebaseWeb }>('/auth/config')
+      .then((c) => setFb(c.phone && c.firebase && 'apiKey' in c.firebase ? c.firebase : null)).catch(() => {});
+  }, []);
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -53,6 +61,14 @@ export function ProfilePage({ me, onChange, onLoggedOut }: { me: Me; onChange: (
           <div className="row">
             <input className="input" placeholder="name@example.com or 98765 43210" value={contact} onChange={(e) => setContact(e.target.value)} />
             <button className="btn" disabled={busy || !contact} onClick={() => run(async () => {
+              const mobile = indianMobile(contact);
+              if (mobile && fb) {
+                sms.current = await sendSms(fb, mobile, 'recaptcha-profile');
+                setCodeSent(true);
+                toast('info', `Code sent by SMS to +91 ${mobile}`);
+                return;
+              }
+              sms.current = null;
               const r = await api.post<{ sentTo: string }>('/me/contact/code', { contact });
               setCodeSent(true);
               toast('info', `Code sent to ${r.sentTo}`);
@@ -63,7 +79,9 @@ export function ProfilePage({ me, onChange, onLoggedOut }: { me: Me; onChange: (
               <input className="input code" placeholder="6-digit code" inputMode="numeric" value={code}
                 onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} />
               <button className="btn primary" disabled={busy || code.length !== 6} onClick={() => run(async () => {
-                onChange(await api.post<Me>('/me/contact/verify', { contact, code }));
+                onChange(sms.current
+                  ? await api.post<Me>('/me/contact/phone', { idToken: await confirmSms(sms.current, code) })
+                  : await api.post<Me>('/me/contact/verify', { contact, code }));
                 setCodeSent(false);
                 setCode('');
                 setContact('');
@@ -71,6 +89,7 @@ export function ProfilePage({ me, onChange, onLoggedOut }: { me: Me; onChange: (
               })}>Verify</button>
             </div>
           )}
+          <div id="recaptcha-profile" />
         </div>
       </section>
 

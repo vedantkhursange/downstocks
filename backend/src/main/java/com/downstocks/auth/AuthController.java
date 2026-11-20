@@ -34,9 +34,22 @@ public class AuthController {
   private final UserLifecycle lifecycle;
   private final AuditLog audit;
   private final boolean secureCookie;
+  private final FirebasePhone firebase;
+  private final Map<String, String> firebaseWeb;
 
   public AuthController(AuthService auth, OtpDelivery delivery, UserRepos.Users users, UserRepos.Identities identities,
-      UserLifecycle lifecycle, AuditLog audit, @Value("${downstocks.auth.secure-cookie:false}") boolean secureCookie) {
+      UserLifecycle lifecycle, AuditLog audit, @Value("${downstocks.auth.secure-cookie:false}") boolean secureCookie,
+      FirebasePhone firebase,
+      @Value("${downstocks.firebase.api-key:}") String fbApiKey,
+      @Value("${downstocks.firebase.auth-domain:}") String fbAuthDomain,
+      @Value("${downstocks.firebase.project-id:}") String fbProject,
+      @Value("${downstocks.firebase.app-id:}") String fbAppId) {
+    this.firebase = firebase;
+    // Public web settings (not secrets): the browser needs them to start the SMS check.
+    this.firebaseWeb = firebase.enabled() && !fbApiKey.isBlank()
+        ? Map.of("apiKey", fbApiKey, "authDomain", fbAuthDomain.isBlank() ? fbProject + ".firebaseapp.com" : fbAuthDomain,
+            "projectId", fbProject, "appId", fbAppId)
+        : Map.of();
     this.auth = auth;
     this.delivery = delivery;
     this.users = users;
@@ -52,6 +65,10 @@ public class AuthController {
 
   public record PasswordLoginRequest(String contact, String password) {}
 
+  public record PhoneLoginRequest(String idToken, String name, boolean acceptTerms, String invite) {}
+
+  public record PhoneAddRequest(String idToken) {}
+
   public record PasswordChange(String current, String next) {}
 
   public record NameChange(String name) {}
@@ -64,7 +81,9 @@ public class AuthController {
   public Map<String, Object> config() {
     return Map.of(
         "email", delivery.canSend(Identity.Type.EMAIL),
-        "phone", delivery.canSend(Identity.Type.PHONE),
+        "phone", !firebaseWeb.isEmpty(),
+        "google", !firebaseWeb.isEmpty(),
+        "firebase", firebaseWeb,
         "inviteRequired", auth.inviteRequired());
   }
 
@@ -78,6 +97,23 @@ public class AuthController {
   public Map<String, Object> verify(@RequestBody VerifyRequest r, HttpServletRequest req, HttpServletResponse res) {
     AuthService.CodeResult out = auth.verifyCode(r.contact(), r.code(), r.name(), r.password(), r.acceptTerms(),
         r.invite(), req.getRemoteAddr(), req.getHeader("User-Agent"));
+    if (out.needsProfile()) return Map.of("needsProfile", true);
+    setCookie(res, out.token(), AuthService.TTL);
+    return Map.of("user", view(out.user()));
+  }
+
+  /**
+   * Mobile or Google login: the browser signed in with Firebase (SMS code, or Google's account picker)
+   * and sends us Firebase's signed token. A new account needs terms accepted; Google supplies the name.
+   */
+  @PostMapping("/auth/firebase")
+  public Map<String, Object> firebaseLogin(@RequestBody PhoneLoginRequest r, HttpServletRequest req, HttpServletResponse res) {
+    FirebasePhone.Verified v = firebase.verify(r.idToken());
+    String ip = req.getRemoteAddr();
+    String ua = req.getHeader("User-Agent");
+    AuthService.CodeResult out = v.phone() != null
+        ? auth.verifyPhone(v.phone(), r.name(), r.acceptTerms(), r.invite(), ip, ua)
+        : auth.verifyGoogle(v.email(), r.name() == null || r.name().isBlank() ? v.name() : r.name(), r.acceptTerms(), r.invite(), ip, ua);
     if (out.needsProfile()) return Map.of("needsProfile", true);
     setCookie(res, out.token(), AuthService.TTL);
     return Map.of("user", view(out.user()));
@@ -133,6 +169,14 @@ public class AuthController {
   public Map<String, Object> addContactCode(@RequestBody ContactRequest r, HttpServletRequest req) {
     Identity.Contact c = auth.startAddContact(CurrentUser.id(), r.contact(), req.getRemoteAddr());
     return Map.of("sentTo", c.masked());
+  }
+
+  @PostMapping("/me/contact/phone")
+  public Map<String, Object> addPhone(@RequestBody PhoneAddRequest r) {
+    long id = CurrentUser.id();
+    auth.addVerifiedPhone(id, firebase.verifiedPhone(r.idToken()));
+    audit.log(id, "CONTACT_ADDED", "phone");
+    return view(users.findById(id).orElseThrow());
   }
 
   @PostMapping("/me/contact/verify")
