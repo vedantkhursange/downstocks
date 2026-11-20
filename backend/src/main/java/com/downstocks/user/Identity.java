@@ -48,7 +48,7 @@ public class Identity {
     if (raw == null || raw.isBlank()) throw new IllegalArgumentException("Enter your email or mobile number");
     String s = raw.trim();
     if (s.contains("@")) {
-      String e = s.toLowerCase(Locale.ROOT);
+      String e = s.toLowerCase(Locale.ROOT).replaceAll("\\.+$", ""); // "name@gmail.com." is a common typo
       if (!EMAIL.matcher(e).matches() || e.length() > 254) throw new IllegalArgumentException("That email doesn't look right");
       return new Contact(Type.EMAIL, e);
     }
