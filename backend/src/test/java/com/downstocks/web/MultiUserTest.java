@@ -176,6 +176,14 @@ class MultiUserTest {
   }
 
   @Test
+  void pagesAreRecheckedSoDeploysShowUpAtOnce() throws Exception {
+    var res = http.send(java.net.http.HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/markets")).build(),
+        HttpResponse.BodyHandlers.discarding());
+    assertEquals("no-cache", res.headers().firstValue("Cache-Control").orElse(""));
+    assertEquals(java.util.Optional.empty(), res.headers().firstValue("Last-Modified"));
+  }
+
+  @Test
   void writesWithoutTheCsrfHeaderAreRefused() throws Exception {
     String a = signUp("csrf@test.dev", "Csrf");
     assertEquals(403, call("POST", "/api/funds/add", Map.of("amount", 10), a, false).status());
