@@ -16,6 +16,8 @@ import { FundsPage } from './pages/Funds';
 import { HoldingsPage } from './pages/Holdings';
 import { JournalPage } from './pages/Journal';
 import { Landing } from './pages/Landing';
+import { MarketsPage } from './pages/Markets';
+import { SignupGate } from './components/SignupGate';
 import { Privacy, Terms } from './pages/Legal';
 import { OptionsPage } from './pages/Options';
 import { OrdersPage } from './pages/Orders';
@@ -26,6 +28,7 @@ import { AppProvider, useApp } from './store';
 
 const NAV = [
   ['/', 'Home'],
+  ['/markets', 'Markets'],
   ['/orders', 'Orders'],
   ['/positions', 'Positions'],
   ['/holdings', 'Holdings'],
@@ -36,8 +39,9 @@ const NAV = [
 ] as const;
 
 /**
- * Logged out: only the landing page, sign-up, log-in and legal pages exist. Every trading screen is
- * behind a login, and the server refuses every trading call without a session too.
+ * Logged out: the landing page, live markets, charts and the option chain (read-only), plus sign-up,
+ * log-in and legal pages. Buy and Sell ask the visitor to sign up; every trading call needs a session
+ * on the server too.
  */
 export default function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
@@ -63,6 +67,9 @@ export default function App() {
         <Route path="/signup" element={<AuthPage mode="signup" onDone={signedIn} />} />
         <Route path="/terms" element={<Terms />} />
         <Route path="/privacy" element={<Privacy />} />
+        <Route path="/markets" element={<GuestShell><MarketsPage /></GuestShell>} />
+        <Route path="/chart/:key" element={<GuestShell><ChartPage /></GuestShell>} />
+        <Route path="/options" element={<GuestShell><OptionsPage /></GuestShell>} />
         <Route path="*" element={<Navigate to="/login" replace state={{ from: location.pathname }} />} />
       </Routes>
     );
@@ -72,14 +79,69 @@ export default function App() {
     <Routes>
       <Route path="/terms" element={<Terms />} />
       <Route path="/privacy" element={<Privacy />} />
-      <Route path="/login" element={<Navigate to="/" replace />} />
-      <Route path="/signup" element={<Navigate to="/" replace />} />
+      <Route path="/login" element={<Navigate to={(location.state as { from?: string } | null)?.from ?? '/'} replace />} />
+      <Route path="/signup" element={<Navigate to={(location.state as { from?: string } | null)?.from ?? '/'} replace />} />
       <Route path="*" element={
         <AppProvider>
           <Shell me={me} onMe={signedIn} onLogout={() => signedIn(null)} />
         </AppProvider>
       } />
     </Routes>
+  );
+}
+
+/** The top bar and frame for visitors who are not logged in. */
+function GuestShell({ children }: { children: React.ReactNode }) {
+  return (
+    <AppProvider guest>
+      <GuestFrame>{children}</GuestFrame>
+    </AppProvider>
+  );
+}
+
+function GuestFrame({ children }: { children: React.ReactNode }) {
+  const { status, theme, setTheme } = useApp();
+  const navigate = useNavigate();
+  return (
+    <div className="app guest">
+      <header className="topbar">
+        <Link to="/" className="brand">
+          <Logo />
+          <span className="word">DownStocks</span>
+          <small className="hide-sm">PAPER</small>
+        </Link>
+        <div className="tickers">
+          {status?.indices.map((i) => (
+            <div key={i.instrumentKey} className="ticker" onClick={() => navigate(`/chart/${enc(i.instrumentKey)}`)}>
+              <b>{i.symbol.replace('Nifty ', 'NIFTY ').replace('NIFTY Bank', 'BANKNIFTY')}</b>
+              <span className="num">
+                {money(i.ltp)} <span className={tone(i.change)}>{pct(i.changePct)}</span>
+              </span>
+            </div>
+          ))}
+        </div>
+        <nav className="nav">
+          <NavLink to="/markets">Markets</NavLink>
+          <NavLink to="/options">Option chain</NavLink>
+        </nav>
+        <div className="top-actions">
+          <button className="icon-btn" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label="Toggle theme">
+            {theme === 'dark' ? '☀' : '☾'}
+          </button>
+          <Link to="/login" className="btn sm ghost">Log in</Link>
+          <Link to="/signup" className="btn sm primary">Sign up free</Link>
+        </div>
+      </header>
+      <div className="guest-banner">
+        You're looking around as a visitor. <Link to="/signup">Sign up free</Link> to practise trading with ₹1,00,000 of virtual money.
+      </div>
+      <main className="main guest-main">
+        {children}
+        <Disclaimer compact />
+      </main>
+      <SignupGate />
+      <Toasts />
+    </div>
   );
 }
 
@@ -101,7 +163,7 @@ function Shell({ me, onMe, onLogout }: { me: Me; onMe: (m: Me) => void; onLogout
   };
 
   const nav: (readonly [string, string])[] = [...NAV];
-  if (status?.autoTrader) nav.splice(7, 0, ['/auto', 'Auto-trader']);
+  if (status?.autoTrader) nav.splice(8, 0, ['/auto', 'Auto-trader']);
   if (me.role === 'ADMIN') nav.push(['/admin', 'Admin']);
   const session = status?.session ?? 'CLOSED';
   const sessionLabel = session === 'OPEN' ? 'Market open' : session === 'PRE_OPEN' ? 'Pre-open' : session === 'PRACTICE' ? 'Practice mode' : 'Market closed';
@@ -158,6 +220,7 @@ function Shell({ me, onMe, onLogout }: { me: Me; onMe: (m: Me) => void; onLogout
         <main className="main">
           <Routes>
             <Route path="/" element={<Dashboard />} />
+            <Route path="/markets" element={<MarketsPage />} />
             <Route path="/chart/:key" element={<ChartPage />} />
             <Route path="/orders" element={<OrdersPage />} />
             <Route path="/positions" element={<PositionsPage />} />

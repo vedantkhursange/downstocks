@@ -19,6 +19,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * comes from the HttpOnly cookie (the web app) or an Authorization: Bearer header (scripts).
  * Cookie-authenticated writes must carry the X-DownStocks header, which another site's page cannot
  * add without CORS permission, so forged cross-site requests are refused. /api/admin needs ADMIN.
+ *
+ * Visitors who are not logged in may read market data (prices, candles, search, option chain), so
+ * they can look around before signing up. Those reads are limited per IP address.
  */
 @Component
 @Order(1)
@@ -28,11 +31,22 @@ public class AuthFilter extends OncePerRequestFilter {
   private static final Set<String> PUBLIC = Set.of(
       "/api/health", "/api/auth/config", "/api/auth/code", "/api/auth/verify", "/api/auth/password");
   private static final Set<String> SAFE_METHODS = Set.of("GET", "HEAD", "OPTIONS");
+  private static final Set<String> GUEST_READS = Set.of(
+      "/api/status", "/api/quotes", "/api/candles", "/api/instruments/search", "/api/market/overview",
+      "/api/options/underlyings", "/api/options/expiries", "/api/options/chain");
+  static final int GUEST_READS_PER_MINUTE = 240;
 
   private final AuthService auth;
+  private final RateLimiter limiter;
 
-  public AuthFilter(AuthService auth) {
+  public AuthFilter(AuthService auth, RateLimiter limiter) {
     this.auth = auth;
+    this.limiter = limiter;
+  }
+
+  static boolean guestReadable(String method, String path) {
+    if (!"GET".equals(method)) return false;
+    return GUEST_READS.contains(path) || (path.startsWith("/api/instruments/") && path.indexOf('/', 17) < 0);
   }
 
   @Override
@@ -56,6 +70,14 @@ public class AuthFilter extends OncePerRequestFilter {
     }
     Optional<AuthService.Principal> p = auth.principal(token(req));
     if (p.isEmpty()) {
+      if (guestReadable(req.getMethod(), path)) {
+        if (!limiter.tryAcquire("guest:" + req.getRemoteAddr(), GUEST_READS_PER_MINUTE, 60_000)) {
+          deny(res, 429, "Too many requests. Please wait a minute, or log in.");
+          return;
+        }
+        chain.doFilter(req, res);
+        return;
+      }
       deny(res, 401, "Please log in");
       return;
     }

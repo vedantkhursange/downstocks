@@ -357,3 +357,10 @@ export interface OrderPreview {
   chargesTotal: number;
   available: number;
 }
+
+/** Indices and popular stocks with live prices; readable without logging in. */
+export interface MarketOverview {
+  indices: QuoteView[];
+  stocks: QuoteView[];
+  session: Status['session'];
+}
