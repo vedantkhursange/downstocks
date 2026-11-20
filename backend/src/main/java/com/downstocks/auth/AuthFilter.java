@@ -29,7 +29,7 @@ public class AuthFilter extends OncePerRequestFilter {
   public static final String COOKIE = "ds_session";
   public static final String CSRF_HEADER = "X-DownStocks";
   private static final Set<String> PUBLIC = Set.of(
-      "/api/health", "/api/auth/config", "/api/auth/code", "/api/auth/verify", "/api/auth/password");
+      "/api/health", "/api/auth/config", "/api/auth/code", "/api/auth/verify", "/api/auth/password", "/api/auth/firebase");
   private static final Set<String> SAFE_METHODS = Set.of("GET", "HEAD", "OPTIONS");
   private static final Set<String> GUEST_READS = Set.of(
       "/api/status", "/api/quotes", "/api/candles", "/api/instruments/search", "/api/market/overview",

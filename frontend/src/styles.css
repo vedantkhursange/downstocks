@@ -420,3 +420,7 @@ table.t tr.clickable:hover td { background: var(--raise); }
 .mover .row { flex-wrap: nowrap; }
 .mover .row b { overflow: hidden; text-overflow: ellipsis; }
 .mover .row .num { white-space: nowrap; font-size: 12px; }
+.google-btn { width: 100%; height: 40px; background: #fff; color: #1f1f1f; border-color: #dadce0; font-weight: 600; }
+.google-btn:hover { filter: brightness(0.97); }
+.or { display: flex; align-items: center; gap: 10px; margin: 14px 0; color: var(--faint); font-size: 12px; }
+.or::before, .or::after { content: ''; flex: 1; height: 1px; background: var(--border); }

@@ -1,20 +1,34 @@
-import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import type { ConfirmationResult } from 'firebase/auth';
 import { api, type Me } from '../api';
+import { confirmSms, googleToken, indianMobile, sendSms, type FirebaseWeb } from '../firebase';
 import { Disclaimer } from '../components/Disclaimer';
 import { Logo } from '../components/Logo';
 
 interface Config {
   email: boolean;
   phone: boolean;
+  google?: boolean;
+  firebase?: FirebaseWeb | Record<string, never>;
   inviteRequired: boolean;
 }
 
+type Via = 'email' | 'phone' | 'google';
+
 type Step = 'contact' | 'code' | 'profile';
 
-/** Sign up and log in. Both use a 6-digit code sent to your email (or mobile, once SMS is set up); log in can also use a password. */
+/**
+ * Sign up and log in: "Continue with Google" (no code needed), or a 6-digit code sent to your email or
+ * Indian mobile (SMS through Firebase). Log in can also use a password.
+ */
 export function AuthPage({ mode, onDone }: { mode: 'login' | 'signup'; onDone: (me: Me) => void }) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const goBack = () => navigate((location.state as { from?: string } | null)?.from ?? '/', { replace: true });
+  const [via, setVia] = useState<Via>('email');
+  const sms = useRef<ConfirmationResult | null>(null);
+  const idToken = useRef<string | null>(null);
   const [config, setConfig] = useState<Config | null>(null);
   const [method, setMethod] = useState<'code' | 'password'>('code');
   const [step, setStep] = useState<Step>('contact');
@@ -36,6 +50,8 @@ export function AuthPage({ mode, onDone }: { mode: 'login' | 'signup'; onDone: (
     setStep('contact');
     setError(null);
     setCode('');
+    setVia('email');
+    idToken.current = null;
   }, [mode]);
   useEffect(() => {
     if (wait <= 0) return;
@@ -59,19 +75,60 @@ export function AuthPage({ mode, onDone }: { mode: 'login' | 'signup'; onDone: (
     }
   };
 
+  const fb = config?.firebase && 'apiKey' in config.firebase ? (config.firebase as FirebaseWeb) : null;
+
+  /** Sends Firebase's proof to our server. A new account may still need name/terms (step 'profile'). */
+  const finishFirebase = async (how: Via) => {
+    const r = await api.post<{ needsProfile?: boolean; user?: Me }>('/auth/firebase', {
+      idToken: idToken.current, name: name || undefined, acceptTerms: terms, invite: invite || undefined,
+    });
+    if (r.needsProfile) {
+      setVia(how);
+      setStep('profile');
+      return;
+    }
+    onDone(r.user!);
+    goBack();
+  };
+
+  const google = () =>
+    run(async () => {
+      if (!fb) throw new Error('Google sign-in is not set up yet.');
+      idToken.current = await googleToken(fb);
+      setSentTo('your Google account');
+      await finishFirebase('google');
+    });
+
   const sendCode = () =>
     run(async () => {
       if (signup && !name.trim()) throw new Error('Enter your name');
       if (signup && !terms) throw new Error('Please accept the Terms and the paper-trading notice');
       if (signup && config?.inviteRequired && !invite.trim()) throw new Error('Enter your invite code');
-      const r = await api.post<{ sentTo: string }>('/auth/code', { contact });
-      setSentTo(r.sentTo);
+      const mobile = indianMobile(contact);
+      if (mobile && config?.phone && fb) {
+        sms.current = await sendSms(fb, mobile, 'recaptcha-box');
+        idToken.current = null;
+        setVia('phone');
+        setSentTo(`+91 ${mobile.slice(0, 5)} ${mobile.slice(5)}`);
+      } else {
+        const r = await api.post<{ sentTo: string }>('/auth/code', { contact });
+        setVia('email');
+        setSentTo(r.sentTo);
+      }
       setStep('code');
       setWait(60);
     });
 
   const verify = () =>
     run(async () => {
+      if (via === 'phone' || via === 'google') {
+        if (!idToken.current) {
+          if (!sms.current) throw new Error('Please ask for a code first');
+          idToken.current = await confirmSms(sms.current, code);
+        }
+        if (step === 'profile' && !terms) throw new Error('Please accept the Terms and the paper-trading notice');
+        return finishFirebase(via);
+      }
       const body = signup || step === 'profile'
         ? { contact, code, name, acceptTerms: terms, invite, password: password || undefined }
         : { contact, code };
@@ -81,14 +138,14 @@ export function AuthPage({ mode, onDone }: { mode: 'login' | 'signup'; onDone: (
         return;
       }
       onDone(r.user!);
-      navigate('/', { replace: true });
+      goBack();
     });
 
   const passwordLogin = () =>
     run(async () => {
       const r = await api.post<{ user: Me }>('/auth/password', { contact, password });
       onDone(r.user);
-      navigate('/', { replace: true });
+      goBack();
     });
 
   const submit = (e: React.FormEvent) => {
@@ -100,10 +157,12 @@ export function AuthPage({ mode, onDone }: { mode: 'login' | 'signup'; onDone: (
 
   const profileFields = (
     <>
-      <div className="field">
-        <label htmlFor="name">Your name</label>
-        <input id="name" className="input" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" maxLength={60} />
-      </div>
+      {!(step === 'profile' && via === 'google') && (
+        <div className="field">
+          <label htmlFor="name">Your name</label>
+          <input id="name" className="input" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" maxLength={60} />
+        </div>
+      )}
       {config?.inviteRequired && (
         <div className="field">
           <label htmlFor="invite">Invite code</label>
@@ -132,6 +191,15 @@ export function AuthPage({ mode, onDone }: { mode: 'login' | 'signup'; onDone: (
           {signup ? 'You get ₹1,00,000 of virtual money. No bank details needed.' : 'Welcome back.'}
         </p>
 
+        {step === 'contact' && config?.google && fb && (
+          <>
+            <button type="button" className="btn google-btn" onClick={google} disabled={busy}>
+              <GoogleIcon /> Continue with Google
+            </button>
+            <div className="or"><span>or</span></div>
+          </>
+        )}
+
         {!signup && step === 'contact' && (
           <div className="seg" style={{ marginBottom: 12 }}>
             <button type="button" className={method === 'code' ? 'active' : ''} onClick={() => setMethod('code')}>One-time code</button>
@@ -158,13 +226,13 @@ export function AuthPage({ mode, onDone }: { mode: 'login' | 'signup'; onDone: (
 
         {step === 'code' && (
           <div className="stack">
-            <p className="note">We sent a 6-digit code to <b>{sentTo}</b>. It works for 5 minutes.</p>
+            <p className="note">We sent a 6-digit code to <b>{sentTo}</b>{via === 'phone' ? ' by SMS' : ''}. It works for 5 minutes.</p>
             <div className="field">
               <label htmlFor="code">Code</label>
               <input id="code" className="input code" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                 inputMode="numeric" autoComplete="one-time-code" placeholder="••••••" autoFocus />
             </div>
-            {signup && (
+            {signup && via === 'email' && (
               <div className="field">
                 <label htmlFor="newpw">Password (optional, so you can also log in without a code)</label>
                 <input id="newpw" className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" minLength={8} />
@@ -182,12 +250,17 @@ export function AuthPage({ mode, onDone }: { mode: 'login' | 'signup'; onDone: (
 
         {step === 'profile' && (
           <div className="stack">
-            <p className="note">There's no account for <b>{sentTo}</b> yet. Add your name to create one. Your code still works.</p>
+            <p className="note">
+              {via === 'google'
+                ? <>Welcome! Accept the terms below to create your free account with <b>{sentTo}</b>.</>
+                : <>There's no account for <b>{sentTo}</b> yet. Add your name to create one. Your code still works.</>}
+            </p>
             {profileFields}
           </div>
         )}
 
         {error && <div className="note err" style={{ marginTop: 10 }}>{error}</div>}
+        <div id="recaptcha-box" />
 
         <button className="btn primary" style={{ width: '100%', marginTop: 16 }} disabled={busy}>
           {busy ? 'Please wait…'
@@ -208,5 +281,16 @@ export function AuthPage({ mode, onDone }: { mode: 'login' | 'signup'; onDone: (
       </form>
       <Disclaimer compact />
     </div>
+  );
+}
+
+function GoogleIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+      <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
+      <path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
+      <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z" />
+      <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
+    </svg>
   );
 }
