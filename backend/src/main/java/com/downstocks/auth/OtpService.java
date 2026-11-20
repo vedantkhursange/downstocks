@@ -61,6 +61,7 @@ public class OtpService {
   }
 
   private final Codes codes;
+  private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(OtpService.class);
   private final OtpDelivery delivery;
   private final RateLimiter limiter;
   private final byte[] secret;
@@ -101,7 +102,13 @@ public class OtpService {
     c.createdAt = Instant.now();
     c.expiresAt = c.createdAt.plus(TTL);
     codes.save(c);
-    delivery.send(to, code);
+    try {
+      delivery.send(to, code);
+    } catch (RuntimeException e) {
+      limiter.reset("otp-1m:" + to.value()); // nothing was sent, so don't make them wait
+      log.warn("Could not send a code to {}: {}", to.value(), e.toString());
+      throw new IllegalArgumentException("We couldn't send a code to that address. Check it and try again.");
+    }
   }
 
   /**

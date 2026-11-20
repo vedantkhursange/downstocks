@@ -169,10 +169,16 @@ public class AuthController {
     return m;
   }
 
+  /** True behind Cloudflare (X-Forwarded-Proto: https), so the cookie is Secure on the domain but still works on the http dev IP. */
+  private static boolean overHttps() {
+    var attrs = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+    return attrs instanceof org.springframework.web.context.request.ServletRequestAttributes s && s.getRequest().isSecure();
+  }
+
   private void setCookie(HttpServletResponse res, String token, Duration maxAge) {
     ResponseCookie c = ResponseCookie.from(AuthFilter.COOKIE, token)
         .httpOnly(true)
-        .secure(secureCookie)
+        .secure(secureCookie || overHttps())
         .sameSite("Lax")
         .path("/")
         .maxAge(maxAge)
