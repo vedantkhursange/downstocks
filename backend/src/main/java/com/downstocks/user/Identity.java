@@ -45,7 +45,7 @@ public class Identity {
 
   /** Accepts "name@example.com", "9876543210", "+91 98765 43210" or "098765-43210". */
   public static Contact parse(String raw) {
-    if (raw == null || raw.isBlank()) throw new IllegalArgumentException("Enter your email or mobile number");
+    if (raw == null || raw.isBlank()) throw new IllegalArgumentException("Enter your email address");
     String s = raw.trim();
     if (s.contains("@")) {
       String e = s.toLowerCase(Locale.ROOT).replaceAll("\\.+$", ""); // "name@gmail.com." is a common typo
@@ -57,7 +57,7 @@ public class Identity {
     else if (digits.startsWith("91") && digits.length() == 12) digits = digits.substring(2);
     else if (digits.startsWith("0") && digits.length() == 11) digits = digits.substring(1);
     if (!INDIAN_MOBILE.matcher(digits).matches()) {
-      throw new IllegalArgumentException("Enter a 10-digit Indian mobile number or an email");
+      throw new IllegalArgumentException("That email doesn't look right");
     }
     return new Contact(Type.PHONE, "+91" + digits);
   }

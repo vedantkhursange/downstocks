@@ -30,6 +30,23 @@ export async function googleToken(cfg: FirebaseWeb): Promise<string> {
   }
 }
 
+/** Facebook's login window; Firebase returns its signed proof of the account. */
+export async function facebookToken(cfg: FirebaseWeb): Promise<string> {
+  const { a, fa } = await auth(cfg);
+  const provider = new fa.FacebookAuthProvider();
+  provider.addScope('email');
+  try {
+    const r = await fa.signInWithPopup(a, provider);
+    return await r.user.getIdToken();
+  } catch (e) {
+    const code = (e as { code?: string })?.code ?? '';
+    if (code.includes('account-exists-with-different-credential')) {
+      throw new Error('This email already signs in with Google. Please use Continue with Google.');
+    }
+    throw new Error(friendly(e));
+  }
+}
+
 let verifier: { clear: () => void } | null = null;
 
 /** Sends an SMS code to an Indian mobile number (10 digits). An invisible check stops robots. */
@@ -67,8 +84,8 @@ export function indianMobile(raw: string): string | null {
 
 function friendly(e: unknown): string {
   const code = (e as { code?: string })?.code ?? '';
-  if (code.includes('popup-closed') || code.includes('cancelled-popup')) return 'Google sign-in was closed before it finished.';
-  if (code.includes('popup-blocked')) return 'Your browser blocked the Google window. Allow pop-ups for this site and try again.';
+  if (code.includes('popup-closed') || code.includes('cancelled-popup')) return 'The sign-in window was closed before it finished.';
+  if (code.includes('popup-blocked')) return 'Your browser blocked the sign-in window. Allow pop-ups for this site and try again.';
   if (code.includes('invalid-verification-code')) return 'That code is wrong. Check the SMS and try again.';
   if (code.includes('code-expired')) return 'That code has expired. Ask for a new one.';
   if (code.includes('too-many-requests')) return 'Too many attempts. Please wait a while and try again.';

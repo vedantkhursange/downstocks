@@ -4,7 +4,7 @@ import { api, type Me } from '../api';
 import { confirmSms, indianMobile, sendSms, type FirebaseWeb } from '../firebase';
 import { useApp } from '../store';
 
-/** Your details, a second login (email or mobile), password, log out everywhere, delete account. */
+/** Your details, change your login email, password, log out everywhere, delete account. Mobile numbers return when SMS is set up. */
 export function ProfilePage({ me, onChange, onLoggedOut }: { me: Me; onChange: (m: Me) => void; onLoggedOut: () => void }) {
   const { toast } = useApp();
   const [name, setName] = useState(me.name);
@@ -50,16 +50,16 @@ export function ProfilePage({ me, onChange, onLoggedOut }: { me: Me; onChange: (
               })}>Save</button>
             </div>
           </div>
-          <div className="small muted">Email: <b>{me.email ?? 'not added'}</b> · Mobile: <b>{me.phone ?? 'not added'}</b></div>
+          <div className="small muted">Email: <b>{me.email ?? 'not added'}</b>{me.phone ? <> · Mobile: <b>{me.phone}</b></> : null}</div>
         </div>
       </section>
 
       <section className="card">
-        <div className="card-h"><h2>Add or change your email / mobile</h2></div>
+        <div className="card-h"><h2>{fb ? 'Add or change your email / mobile' : me.email ? 'Change your email' : 'Add your email'}</h2></div>
         <div className="card-b stack">
-          <p className="small muted" style={{ margin: 0 }}>You can log in with either one. We'll send a code to check it's yours.</p>
+          <p className="small muted" style={{ margin: 0 }}>We'll send a code to check it's yours.</p>
           <div className="row">
-            <input className="input" placeholder="name@example.com or 98765 43210" value={contact} onChange={(e) => setContact(e.target.value)} />
+            <input className="input" placeholder={fb ? 'name@example.com or 98765 43210' : 'name@example.com'} value={contact} onChange={(e) => setContact(e.target.value)} />
             <button className="btn" disabled={busy || !contact} onClick={() => run(async () => {
               const mobile = indianMobile(contact);
               if (mobile && fb) {

@@ -105,6 +105,7 @@ public class AuthService {
 
   public Identity.Contact sendCode(String raw, String ip) {
     Identity.Contact c = Identity.parse(raw);
+    if (c.type() == Identity.Type.PHONE) throw new IllegalArgumentException("Please enter your email address.");
     otp.issue(c, OtpService.Purpose.LOGIN, null, ip);
     return c;
   }
@@ -141,17 +142,20 @@ public class AuthService {
    * Same rules as {@link #verifyCode}: an existing account logs in, a new number needs name and terms.
    */
   public CodeResult verifyPhone(String phone, String name, boolean acceptTerms, String invite, String ip, String userAgent) {
-    return verifiedLogin(indianMobile(phone), name, acceptTerms, invite, ip, userAgent);
+    return verifiedLogin(indianMobile(phone), name, acceptTerms, invite, ip, userAgent, false);
   }
 
-  /** "Sign in with Google": Google has verified the email, so no code is needed. */
-  public CodeResult verifyGoogle(String email, String name, boolean acceptTerms, String invite, String ip, String userAgent) {
+  /** "Sign in with Google" or Facebook: the provider has confirmed the email, so no code is needed. */
+  public CodeResult verifyGoogle(String email, String name, boolean acceptTerms, String invite, String ip, String userAgent,
+      boolean emailVerified) {
     Identity.Contact c = Identity.parse(email);
-    if (c.type() != Identity.Type.EMAIL) throw new IllegalArgumentException("Google didn't share an email address.");
-    return verifiedLogin(c, name, acceptTerms, invite, ip, userAgent);
+    if (c.type() != Identity.Type.EMAIL) throw new IllegalArgumentException("No email address was shared.");
+    return verifiedLogin(c, name, acceptTerms, invite, ip, userAgent, emailVerified);
   }
 
-  private CodeResult verifiedLogin(Identity.Contact c, String name, boolean acceptTerms, String invite, String ip, String userAgent) {
+  /** Admin rights only come with an email the provider (or our own code) has verified. */
+  private CodeResult verifiedLogin(Identity.Contact c, String name, boolean acceptTerms, String invite, String ip, String userAgent,
+      boolean mayBeAdmin) {
     limiter.check("verify-ip:" + ip, 30, 900_000, "Too many attempts. Try again in 15 minutes.");
     Optional<Identity> existing = identities.findByTypeAndValue(c.type(), c.value());
     if (existing.isPresent()) {
@@ -161,7 +165,7 @@ public class AuthService {
     if (name == null || name.isBlank()) return new CodeResult(true, null, null);
     if (!acceptTerms) throw new IllegalArgumentException("Please accept the Terms and the paper-trading notice to continue.");
     if (!inviteOk(invite)) throw new IllegalArgumentException("DownStocks is invite-only for now. Check your invite code.");
-    boolean admin = c.type() == Identity.Type.EMAIL && adminEmails.contains(c.value());
+    boolean admin = mayBeAdmin && c.type() == Identity.Type.EMAIL && adminEmails.contains(c.value());
     User u = lifecycle.create(c, cleanName(name), null, admin);
     return new CodeResult(false, startSession(u, ip, userAgent), u);
   }
@@ -196,7 +200,7 @@ public class AuthService {
     User u = identities.findByTypeAndValue(c.type(), c.value()).flatMap(i -> users.findById(i.userId)).orElse(null);
     String hash = u == null || u.passwordHash == null ? dummyHash : u.passwordHash;
     boolean ok = password != null && bcrypt.matches(password, hash) && u != null && u.passwordHash != null;
-    if (!ok) throw new IllegalArgumentException("Wrong email/mobile or password. You can also log in with a one-time code.");
+    if (!ok) throw new IllegalArgumentException("Wrong email or password. You can also log in with a one-time code.");
     limiter.reset("pw-id:" + c.value());
     return new CodeResult(false, startSession(u, ip, userAgent), u);
   }
@@ -229,6 +233,7 @@ public class AuthService {
 
   public Identity.Contact startAddContact(long userId, String raw, String ip) {
     Identity.Contact c = Identity.parse(raw);
+    if (c.type() == Identity.Type.PHONE) throw new IllegalArgumentException("Please enter an email address.");
     if (identities.findByTypeAndValue(c.type(), c.value()).isPresent()) {
       throw new IllegalArgumentException("That " + (c.type() == Identity.Type.EMAIL ? "email" : "number") + " is already in use");
     }

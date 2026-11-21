@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import type { ConfirmationResult } from 'firebase/auth';
 import { api, type Me } from '../api';
-import { confirmSms, googleToken, indianMobile, sendSms, type FirebaseWeb } from '../firebase';
+import { confirmSms, facebookToken, googleToken, indianMobile, sendSms, type FirebaseWeb } from '../firebase';
 import { Disclaimer } from '../components/Disclaimer';
 import { Logo } from '../components/Logo';
 
@@ -10,17 +10,19 @@ interface Config {
   email: boolean;
   phone: boolean;
   google?: boolean;
+  facebook?: boolean;
   firebase?: FirebaseWeb | Record<string, never>;
   inviteRequired: boolean;
 }
 
-type Via = 'email' | 'phone' | 'google';
+type Via = 'email' | 'phone' | 'google' | 'facebook';
 
 type Step = 'contact' | 'code' | 'profile';
 
 /**
- * Sign up and log in: "Continue with Google" (no code needed), or a 6-digit code sent to your email or
- * Indian mobile (SMS through Firebase). Log in can also use a password.
+ * Sign up and log in: "Continue with Google" (or Facebook, when set up), no code needed; or a 6-digit
+ * code sent to your email. Log in can also use a password. Mobile OTP exists but is off until SMS
+ * billing is set up (the server's config says "phone": false).
  */
 export function AuthPage({ mode, onDone }: { mode: 'login' | 'signup'; onDone: (me: Me) => void }) {
   const navigate = useNavigate();
@@ -80,8 +82,9 @@ export function AuthPage({ mode, onDone }: { mode: 'login' | 'signup'; onDone: (
   /** Sends Firebase's proof to our server. A new account may still need name/terms (step 'profile'). */
   const finishFirebase = async (how: Via) => {
     // Google: clicking "Continue with Google" accepts the terms shown right under the button.
+    const social = how === 'google' || how === 'facebook';
     const r = await api.post<{ needsProfile?: boolean; user?: Me }>('/auth/firebase', {
-      idToken: idToken.current, name: name || undefined, acceptTerms: how === 'google' || terms, invite: invite || undefined,
+      idToken: idToken.current, name: name || undefined, acceptTerms: social || terms, invite: invite || undefined,
     });
     if (r.needsProfile) {
       setVia(how);
@@ -98,6 +101,14 @@ export function AuthPage({ mode, onDone }: { mode: 'login' | 'signup'; onDone: (
       idToken.current = await googleToken(fb);
       setSentTo('your Google account');
       await finishFirebase('google');
+    });
+
+  const facebook = () =>
+    run(async () => {
+      if (!fb) throw new Error('Facebook sign-in is not set up yet.');
+      idToken.current = await facebookToken(fb);
+      setSentTo('your Facebook account');
+      await finishFirebase('facebook');
     });
 
   const sendCode = () =>
@@ -122,7 +133,7 @@ export function AuthPage({ mode, onDone }: { mode: 'login' | 'signup'; onDone: (
 
   const verify = () =>
     run(async () => {
-      if (via === 'phone' || via === 'google') {
+      if (via !== 'email') {
         if (!idToken.current) {
           if (!sms.current) throw new Error('Please ask for a code first');
           idToken.current = await confirmSms(sms.current, code);
@@ -158,7 +169,7 @@ export function AuthPage({ mode, onDone }: { mode: 'login' | 'signup'; onDone: (
 
   const profileFields = (
     <>
-      {!(step === 'profile' && via === 'google') && (
+      {!(step === 'profile' && (via === 'google' || via === 'facebook')) && (
         <div className="field">
           <label htmlFor="name">Your name</label>
           <input id="name" className="input" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" maxLength={60} />
@@ -192,11 +203,18 @@ export function AuthPage({ mode, onDone }: { mode: 'login' | 'signup'; onDone: (
           {signup ? 'You get ₹1,00,000 of virtual money. No bank details needed.' : 'Welcome back.'}
         </p>
 
-        {step === 'contact' && config?.google && fb && (
+        {step === 'contact' && (config?.google || config?.facebook) && fb && (
           <>
-            <button type="button" className="btn google-btn" onClick={google} disabled={busy}>
-              <GoogleIcon /> Continue with Google
-            </button>
+            {config?.google && (
+              <button type="button" className="btn google-btn" onClick={google} disabled={busy}>
+                <GoogleIcon /> Continue with Google
+              </button>
+            )}
+            {config?.facebook && (
+              <button type="button" className="btn facebook-btn" onClick={facebook} disabled={busy}>
+                <FacebookIcon /> Continue with Facebook
+              </button>
+            )}
             <p className="small faint" style={{ margin: '8px 0 0', textAlign: 'center' }}>
               By continuing, you agree to the <Link to="/terms" target="_blank">Terms</Link> and{' '}
               <Link to="/privacy" target="_blank">Privacy policy</Link>, and understand DownStocks is paper trading with virtual money.
@@ -256,7 +274,7 @@ export function AuthPage({ mode, onDone }: { mode: 'login' | 'signup'; onDone: (
         {step === 'profile' && (
           <div className="stack">
             <p className="note">
-              {via === 'google'
+              {via === 'google' || via === 'facebook'
                 ? <>Welcome! Accept the terms below to create your free account with <b>{sentTo}</b>.</>
                 : <>There's no account for <b>{sentTo}</b> yet. Add your name to create one. Your code still works.</>}
             </p>
@@ -296,6 +314,14 @@ function GoogleIcon() {
       <path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
       <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z" />
       <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
+    </svg>
+  );
+}
+
+function FacebookIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+      <path fill="#fff" d="M24 12a12 12 0 1 0-13.9 11.9v-8.4H7.1V12h3V9.4c0-3 1.8-4.7 4.5-4.7 1.3 0 2.7.2 2.7.2v2.9h-1.5c-1.5 0-2 .9-2 1.9V12h3.4l-.5 3.5h-2.9v8.4A12 12 0 0 0 24 12z" />
     </svg>
   );
 }
