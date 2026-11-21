@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, dev]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -47,7 +47,7 @@ jobs:
 
   image:
     # Only after tests pass on main: build the image, scan it, and point dev at it.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
     needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -93,11 +93,13 @@ jobs:
         env:
           TRIVY_USERNAME: ${{ github.actor }}
           TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
-      - name: Point dev at this build (ArgoCD syncs it)
+      - name: Point the environment at this build (ArgoCD syncs it)
         run: |
-          sed -i -E "s/^(\s+newTag: ).*/\1${GITHUB_SHA}/" deploy/overlays/dev/kustomization.yaml
+          # dev branch -> dev (http://130.210.4.172:30095); main -> prod (https://downstocks.online)
+          if [ "${GITHUB_REF_NAME}" = "main" ]; then ENV=prod; else ENV=dev; fi
+          sed -i -E "s/^(\s+newTag: ).*/\1${GITHUB_SHA}/" deploy/overlays/$ENV/kustomization.yaml
           git config user.name "downstocks-ci"
           git config user.email "downstocks-ci@users.noreply.github.com"
-          git add deploy/overlays/dev/kustomization.yaml
-          git commit -m "Deploy ${GITHUB_SHA::7} to dev [skip ci]" || exit 0
+          git add deploy/overlays/$ENV/kustomization.yaml
+          git commit -m "Deploy ${GITHUB_SHA::7} to $ENV [skip ci]" || exit 0
           git push

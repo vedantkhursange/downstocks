@@ -51,3 +51,15 @@ Rollback = revert the bot commit (or pick the previous tag) and ArgoCD rolls bac
 - Never restart Jenkins or anything in `orangy-*`, `argocd`, `vault`.
 - The node disk is ~80% full: images are ~160 MB; Postgres asks for 2 GiB, backups 1 GiB.
 - Backups: nightly `pg_dump` (7 kept) in the `backups` volume. Copy them off the node regularly.
+
+## Environments (since 2026-11-22)
+
+| | Branch | URL | Namespace | ArgoCD app |
+|---|---|---|---|---|
+| **Prod** | `main` | https://downstocks.online (+ www), Cloudflare tunnel route | `downstocks-prod` | `downstocks-prod` |
+| **Dev** | `dev` | http://130.210.4.172:30095 (no domain) | `downstocks-dev` | `downstocks-dev` |
+
+Flow: feature branch → PR into `dev` → CI builds, dev updates → test on the IP → PR `dev` → `main` → prod updates.
+CI pushes the image tag into `deploy/overlays/<env>/kustomization.yaml` on the same branch. Each namespace has
+its own Postgres, secrets (`downstocks-secrets`) and nightly backups. The prod secret started as a copy of dev's.
+

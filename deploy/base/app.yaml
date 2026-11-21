@@ -58,7 +58,7 @@ spec:
             httpGet: { path: /actuator/health/readiness, port: 8080 }
             periodSeconds: 10
           resources:
-            requests: { cpu: 200m, memory: 512Mi }
+            requests: { cpu: 100m, memory: 512Mi }   # small reservation: the node is shared; it can burst to the limit
             limits: { cpu: "1", memory: 1Gi }
           securityContext:
             allowPrivilegeEscalation: false

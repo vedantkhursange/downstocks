@@ -1,0 +1,16 @@
+# Prod: https://downstocks.online and www, through the Cloudflare tunnel (no public port).
+# Updated automatically on every merge to main. Test on dev (the dev branch) first.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: downstocks-prod
+resources:
+  - namespace.yaml
+  - ../../base
+configMapGenerator:
+  - name: downstocks-config
+    literals:
+      - DOWNSTOCKS_SECURE_COOKIE=true
+      - DOWNSTOCKS_MAIL_FROM=DownStocks <no-reply@downstocks.local>
+images:
+  - name: ghcr.io/vedantkhursange/downstocks
+    newTag: 6e1c60ab2b8273a4d2a7ef4b305c82f90993faa5

@@ -1,4 +1,4 @@
-# Dev: https://downstocks.online (Cloudflare tunnel) and http://130.210.4.172:30095, updated on every merge to main.
+# Dev: http://130.210.4.172:30095 (no domain), updated on every push to the dev branch. Test here, then merge dev into main for prod.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: downstocks-dev
