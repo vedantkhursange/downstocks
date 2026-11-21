@@ -1,0 +1,22 @@
+# ArgoCD app for prod: watches deploy/overlays/prod on main and syncs automatically.
+# Apply once on the server: sudo kubectl apply -f deploy/argocd/downstocks-prod.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: downstocks-prod
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: git@github.com:vedantkhursange/downstocks.git   # read with the read-only deploy key
+    targetRevision: main
+    path: deploy/overlays/prod
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: downstocks-prod
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
