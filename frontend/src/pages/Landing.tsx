@@ -21,6 +21,25 @@ const FEATURES = [
   ['🔁', 'Mistakes are free', 'Reset your virtual money any time. Nothing you do here touches real money.'],
 ] as const;
 
+const FAQ = [
+  ['What is paper trading?', 'Paper trading means practising buying and selling stocks with virtual money instead of real money. You see real, live prices and real charges, but nothing you do can lose real money, so it is a safe way to learn.'],
+  ['Is DownStocks free?', 'Yes. DownStocks is free to use. You get ₹1,00,000 of virtual money when you sign up, and you can reset it any time.'],
+  ['Do I need a demat account, KYC or bank details?', 'No. You only need an email address or a Google account. DownStocks never asks for PAN, Aadhaar, bank or card details.'],
+  ['Can I paper trade intraday, futures and options?', 'Yes. You can practise intraday (MIS), delivery (CNC), futures and options with market, limit, stop-loss and bracket orders, using live NSE prices.'],
+  ['Are the prices real?', 'DownStocks uses live market prices for NSE stocks, indices and F&O, so practice feels like the real market. Prices can occasionally be delayed.'],
+  ["Will paper trading profits mean I'll make money with real trading?", 'Not necessarily. Paper trading teaches how orders, margins, charges and risk work, but real trading also involves emotions, slippage and the risk of losing money. DownStocks is for learning, not investment advice.'],
+] as const;
+
+const GUIDES = [
+  ['/learn/what-is-paper-trading', 'What is paper trading?'],
+  ['/learn/how-to-start-paper-trading-india', 'How to start paper trading in India'],
+  ['/learn/stop-loss-order-explained', 'Stop-loss orders explained (SL vs SL-M)'],
+  ['/learn/intraday-vs-delivery', 'Intraday vs delivery trading'],
+  ['/learn/position-sizing-1-percent-rule', 'Position sizing: the 1% rule'],
+  ['/learn/options-trading-for-beginners', 'Options trading for beginners'],
+  ['/learn/common-beginner-trading-mistakes', '10 common beginner trading mistakes'],
+] as const;
+
 const QTY = 10;
 
 /** "If you had bought 10 shares at today's open": a live, honest example of how P&L moves. */
@@ -69,6 +88,7 @@ export function Landing() {
         <nav className="row public-nav">
           <Link to="/markets" className="hide-sm">Markets</Link>
           <Link to="/options" className="hide-sm">Option chain</Link>
+          <a href="/learn" className="hide-sm">Learn</a>
           <Link to="/login" className="btn ghost">Log in</Link>
           <Link to="/signup" className="btn primary">Sign up free</Link>
         </nav>
@@ -78,11 +98,12 @@ export function Landing() {
 
       <main className="hero2">
         <div className="hero-copy">
-          <span className="pill open"><span className="dot live-dot" /> Live NSE prices · ₹0 to start</span>
+          <span className="pill open"><span className="dot live-dot" /> Free paper trading · Live NSE prices</span>
           <h1>Learn to trade Indian markets <span className="accent-text">without risking a rupee.</span></h1>
           <p className="lead muted">
-            Practise with ₹1,00,000 of virtual money on real, live prices. Place orders the way you would with a
-            broker and learn how margins, charges and stop-losses actually work before you ever trade for real.
+            DownStocks is a free <b>paper trading</b> app for the Indian stock market. Practise with ₹1,00,000 of virtual money
+            on real, live NSE prices: stocks, intraday, futures and options. Learn how margins, charges and stop-losses actually
+            work, and let the free Trade Coach review every trade.
           </p>
           <div className="row" style={{ marginTop: 20, flexWrap: 'wrap', gap: 10 }}>
             <Link to="/signup" className="btn primary lg">Start practising free</Link>
@@ -155,6 +176,25 @@ export function Landing() {
               <p className="muted">{text}</p>
             </div>
           ))}
+        </div>
+      </section>
+
+      <section className="landing-section">
+        <div className="section-h"><h2>Paper trading FAQ</h2></div>
+        <div className="faq">
+          {FAQ.map(([q, a]) => (
+            <details key={q} className="card">
+              <summary>{q}</summary>
+              <p className="muted">{a}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+
+      <section className="landing-section">
+        <div className="section-h"><h2>Free guides for beginners</h2><a href="/learn">All guides →</a></div>
+        <div className="guides">
+          {GUIDES.map(([href, title]) => <a key={href} href={href} className="card guide">{title} <span>→</span></a>)}
         </div>
       </section>
 

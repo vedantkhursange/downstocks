@@ -5,23 +5,12 @@ import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
-import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-/** Serves the single-page app for every non-API path, and turns errors into readable JSON. */
+/** Turns errors into readable JSON. (The web app's pages are served by seo.SeoController.) */
 public final class WebConfig {
   private WebConfig() {}
-
-  @Controller
-  public static class Spa {
-    // The first segment is never "api": an unknown API path gets a 404, not the web page.
-    @GetMapping({"/", "/{p:(?!api$)[^.]*}", "/{p:(?!api$)[^.]*}/{q:[^.]*}", "/{p:(?!api$)[^.]*}/{q:[^.]*}/{r:[^.]*}"})
-    public String index() {
-      return "forward:/index.html";
-    }
-  }
 
   @RestControllerAdvice
   public static class Errors {
@@ -35,6 +24,11 @@ public final class WebConfig {
     @ExceptionHandler(com.downstocks.auth.RateLimiter.TooMany.class)
     public ResponseEntity<Map<String, Object>> tooMany(RuntimeException e) {
       return ResponseEntity.status(429).body(Map.of("error", e.getMessage()));
+    }
+
+    @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
+    public ResponseEntity<String> noFile() {
+      return ResponseEntity.status(404).contentType(org.springframework.http.MediaType.TEXT_PLAIN).body("Not found");
     }
 
     @ExceptionHandler(Api.NotFound.class)

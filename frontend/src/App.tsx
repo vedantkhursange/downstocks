@@ -48,9 +48,28 @@ const NAV = [
  * log-in and legal pages. Buy and Sell ask the visitor to sign up; every trading call needs a session
  * on the server too.
  */
+const TITLES: Record<string, string> = {
+  '/': 'DownStocks – Free Paper Trading App for Indian Stock Market (NSE)',
+  '/markets': 'Live NSE Stock Prices, Top Gainers & Losers | DownStocks',
+  '/options': 'Free Option Chain with Greeks | DownStocks',
+  '/signup': 'Create a Free Paper Trading Account | DownStocks',
+  '/login': 'Log in | DownStocks',
+  '/coach': 'Trade Coach | DownStocks',
+};
+
+/** Keeps the browser tab title in step with the page (the server sets it on first load). */
+function usePageTitle(path: string) {
+  useEffect(() => {
+    if (path.startsWith('/chart/')) return; // the chart page shows the symbol itself
+    const page = path.split('/')[1];
+    document.title = TITLES[path] ?? (page ? `${page.charAt(0).toUpperCase()}${page.slice(1)} | DownStocks` : TITLES['/']);
+  }, [path]);
+}
+
 export default function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const location = useLocation();
+  usePageTitle(location.pathname);
 
   const signedIn = useCallback((m: Me | null) => {
     setCurrentUser(m?.id ?? null);

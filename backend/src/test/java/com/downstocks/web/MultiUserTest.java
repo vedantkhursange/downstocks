@@ -189,6 +189,26 @@ class MultiUserTest {
     assertEquals(false, get("/api/auth/config", null).body().path("phone").asBoolean(true));
   }
 
+  String page(String path) throws Exception {
+    var res = http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).build(), HttpResponse.BodyHandlers.ofString());
+    return res.statusCode() + " " + res.body();
+  }
+
+  @Test
+  void searchEnginesGetTitlesSitemapAndGuides() throws Exception {
+    // This test server is not prod, so it must ask search engines to stay away.
+    assertTrue(page("/robots.txt").contains("Disallow: /"));
+    String sitemap = page("/sitemap.xml");
+    assertTrue(sitemap.startsWith("200 ") && sitemap.contains("/learn/what-is-paper-trading"), sitemap);
+    String markets = page("/markets");
+    assertTrue(markets.contains("<title>Live NSE Stock Prices") && markets.contains("name=\"description\""), markets);
+    assertTrue(markets.contains("noindex"));
+    String guide = page("/learn/stop-loss-order-explained");
+    assertTrue(guide.startsWith("200 ") && guide.contains("<h1>Stop-Loss Order Explained") && guide.contains("application/ld+json"));
+    assertTrue(page("/learn/no-such-guide").startsWith("404 "));
+    assertTrue(page("/missing-file.png").startsWith("404 "));
+  }
+
   @Test
   void writesWithoutTheCsrfHeaderAreRefused() throws Exception {
     String a = signUp("csrf@test.dev", "Csrf");
