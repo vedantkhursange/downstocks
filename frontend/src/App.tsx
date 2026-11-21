@@ -17,6 +17,7 @@ import { HoldingsPage } from './pages/Holdings';
 import { JournalPage } from './pages/Journal';
 import { Landing } from './pages/Landing';
 import { MarketsPage } from './pages/Markets';
+import { CoachPage } from './pages/Coach';
 import { SignupGate } from './components/SignupGate';
 import { Privacy, Terms } from './pages/Legal';
 import { OptionsPage } from './pages/Options';
@@ -25,6 +26,9 @@ import { PositionsPage } from './pages/Positions';
 import { ProfilePage } from './pages/Profile';
 import { ScannerPage } from './pages/Scanner';
 import { AppProvider, useApp } from './store';
+
+/** On phones the bottom bar shows these; the rest sit under "More". */
+const PHONE_NAV = ['/', '/markets', '/positions', '/orders', '/coach'];
 
 const NAV = [
   ['/', 'Home'],
@@ -35,6 +39,7 @@ const NAV = [
   ['/options', 'Option chain'],
   ['/scanner', 'Scanner'],
   ['/journal', 'Journal'],
+  ['/coach', 'Coach'],
   ['/funds', 'Funds'],
 ] as const;
 
@@ -148,6 +153,7 @@ function GuestFrame({ children }: { children: React.ReactNode }) {
 function Shell({ me, onMe, onLogout }: { me: Me; onMe: (m: Me) => void; onLogout: () => void }) {
   const { status, funds, theme, setTheme } = useApp();
   const [drawer, setDrawer] = useState(false);
+  const [more, setMore] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
   useEffect(() => setDrawer(false), [location.pathname]);
@@ -163,7 +169,7 @@ function Shell({ me, onMe, onLogout }: { me: Me; onMe: (m: Me) => void; onLogout
   };
 
   const nav: (readonly [string, string])[] = [...NAV];
-  if (status?.autoTrader) nav.splice(8, 0, ['/auto', 'Auto-trader']);
+  if (status?.autoTrader) nav.splice(9, 0, ['/auto', 'Auto-trader']);
   if (me.role === 'ADMIN') nav.push(['/admin', 'Admin']);
   const session = status?.session ?? 'CLOSED';
   const sessionLabel = session === 'OPEN' ? 'Market open' : session === 'PRE_OPEN' ? 'Pre-open' : session === 'PRACTICE' ? 'Practice mode' : 'Market closed';
@@ -228,6 +234,7 @@ function Shell({ me, onMe, onLogout }: { me: Me; onMe: (m: Me) => void; onLogout
             <Route path="/options" element={<OptionsPage />} />
             <Route path="/scanner" element={<ScannerPage />} />
             <Route path="/journal" element={<JournalPage />} />
+            <Route path="/coach" element={<CoachPage />} />
             <Route path="/funds" element={<FundsPage />} />
             {status?.autoTrader && <Route path="/auto" element={<AutoTraderPage />} />}
             <Route path="/profile" element={<ProfilePage me={me} onChange={onMe} onLoggedOut={() => { onLogout(); navigate('/', { replace: true }); }} />} />
@@ -239,12 +246,23 @@ function Shell({ me, onMe, onLogout }: { me: Me; onMe: (m: Me) => void; onLogout
       </div>
 
       <nav className="bottom-nav">
-        {nav.map(([to, label]) => (
+        {nav.filter(([to]) => PHONE_NAV.includes(to)).map(([to, label]) => (
           <NavLink key={to} to={to} end={to === '/'}>
             {label}
           </NavLink>
         ))}
+        <button className={`more-btn ${more ? 'active' : ''}`} onClick={() => setMore((m) => !m)}>More</button>
       </nav>
+      {more && (
+        <div className="more-sheet" onClick={() => setMore(false)}>
+          <div className="more-list" onClick={(e) => e.stopPropagation()}>
+            {nav.filter(([to]) => !PHONE_NAV.includes(to)).map(([to, label]) => (
+              <NavLink key={to} to={to} onClick={() => setMore(false)}>{label}</NavLink>
+            ))}
+            <NavLink to="/profile" onClick={() => setMore(false)}>Profile</NavLink>
+          </div>
+        </div>
+      )}
       <OrderTicket />
       <Toasts />
     </div>
