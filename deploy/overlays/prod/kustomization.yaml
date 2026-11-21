@@ -10,6 +10,8 @@ configMapGenerator:
   - name: downstocks-config
     literals:
       - DOWNSTOCKS_SECURE_COOKIE=true
+      - DOWNSTOCKS_SEO_INDEXABLE=true
+      - DOWNSTOCKS_SITE_URL=https://downstocks.online
       - DOWNSTOCKS_MAIL_FROM=DownStocks <no-reply@downstocks.local>
 images:
   - name: ghcr.io/vedantkhursange/downstocks
