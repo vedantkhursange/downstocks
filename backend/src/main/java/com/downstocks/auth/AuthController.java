@@ -35,6 +35,8 @@ public class AuthController {
   private final AuditLog audit;
   private final boolean secureCookie;
   private final FirebasePhone firebase;
+  private final boolean phoneEnabled;
+  private final boolean facebookEnabled;
   private final Map<String, String> firebaseWeb;
 
   public AuthController(AuthService auth, OtpDelivery delivery, UserRepos.Users users, UserRepos.Identities identities,
@@ -43,7 +45,11 @@ public class AuthController {
       @Value("${downstocks.firebase.api-key:}") String fbApiKey,
       @Value("${downstocks.firebase.auth-domain:}") String fbAuthDomain,
       @Value("${downstocks.firebase.project-id:}") String fbProject,
-      @Value("${downstocks.firebase.app-id:}") String fbAppId) {
+      @Value("${downstocks.firebase.app-id:}") String fbAppId,
+      @Value("${downstocks.auth.phone-enabled:false}") boolean phoneEnabled,
+      @Value("${downstocks.auth.facebook-enabled:false}") boolean facebookEnabled) {
+    this.phoneEnabled = phoneEnabled;
+    this.facebookEnabled = facebookEnabled;
     this.firebase = firebase;
     // Public web settings (not secrets): the browser needs them to start the SMS check.
     this.firebaseWeb = firebase.enabled() && !fbApiKey.isBlank()
@@ -81,8 +87,9 @@ public class AuthController {
   public Map<String, Object> config() {
     return Map.of(
         "email", delivery.canSend(Identity.Type.EMAIL),
-        "phone", !firebaseWeb.isEmpty(),
+        "phone", phoneEnabled && !firebaseWeb.isEmpty(),
         "google", !firebaseWeb.isEmpty(),
+        "facebook", facebookEnabled && !firebaseWeb.isEmpty(),
         "firebase", firebaseWeb,
         "inviteRequired", auth.inviteRequired());
   }
@@ -109,11 +116,14 @@ public class AuthController {
   @PostMapping("/auth/firebase")
   public Map<String, Object> firebaseLogin(@RequestBody PhoneLoginRequest r, HttpServletRequest req, HttpServletResponse res) {
     FirebasePhone.Verified v = firebase.verify(r.idToken());
+    if (v.phone() != null && !phoneEnabled) throw new IllegalArgumentException("Mobile login isn't available yet. Please use Google or your email.");
+    if ("facebook.com".equals(v.provider()) && !facebookEnabled) throw new IllegalArgumentException("Facebook login isn't available yet.");
     String ip = req.getRemoteAddr();
     String ua = req.getHeader("User-Agent");
     AuthService.CodeResult out = v.phone() != null
         ? auth.verifyPhone(v.phone(), r.name(), r.acceptTerms(), r.invite(), ip, ua)
-        : auth.verifyGoogle(v.email(), r.name() == null || r.name().isBlank() ? v.name() : r.name(), r.acceptTerms(), r.invite(), ip, ua);
+        : auth.verifyGoogle(v.email(), r.name() == null || r.name().isBlank() ? v.name() : r.name(), r.acceptTerms(), r.invite(), ip, ua,
+            "google.com".equals(v.provider()));
     if (out.needsProfile()) return Map.of("needsProfile", true);
     setCookie(res, out.token(), AuthService.TTL);
     return Map.of("user", view(out.user()));
@@ -173,6 +183,7 @@ public class AuthController {
 
   @PostMapping("/me/contact/phone")
   public Map<String, Object> addPhone(@RequestBody PhoneAddRequest r) {
+    if (!phoneEnabled) throw new IllegalArgumentException("Mobile numbers aren't available yet.");
     long id = CurrentUser.id();
     auth.addVerifiedPhone(id, firebase.verifiedPhone(r.idToken()));
     audit.log(id, "CONTACT_ADDED", "phone");

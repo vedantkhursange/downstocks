@@ -99,6 +99,12 @@ public class FirebasePhone {
         if (email.isEmpty() || !claims.path("email_verified").asBoolean(false)) throw bad();
         return new Verified(provider, null, email, claims.path("name").asText(""));
       }
+      if ("facebook.com".equals(provider)) {
+        // Facebook only shares an email its user has confirmed; Firebase still marks it unverified.
+        String email = claims.path("email").asText();
+        if (email.isEmpty()) throw new IllegalArgumentException("Facebook didn't share your email. Please use Google or your email.");
+        return new Verified(provider, null, email, claims.path("name").asText(""));
+      }
       throw bad();
     } catch (IllegalArgumentException | IllegalStateException e) {
       throw e;

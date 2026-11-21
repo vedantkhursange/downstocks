@@ -184,6 +184,12 @@ class MultiUserTest {
   }
 
   @Test
+  void mobileLoginIsOffUntilSmsIsSetUp() throws Exception {
+    assertEquals(400, post("/api/auth/code", Map.of("contact", "98765 43210"), null).status());
+    assertEquals(false, get("/api/auth/config", null).body().path("phone").asBoolean(true));
+  }
+
+  @Test
   void writesWithoutTheCsrfHeaderAreRefused() throws Exception {
     String a = signUp("csrf@test.dev", "Csrf");
     assertEquals(403, call("POST", "/api/funds/add", Map.of("amount", 10), a, false).status());

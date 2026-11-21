@@ -73,7 +73,7 @@ export function Privacy() {
       </p>
       <h2>What we collect</h2>
       <ul>
-        <li><b>Your email address and/or mobile number</b>, to send login codes and identify your account.</li>
+        <li><b>Your email address</b>, to send login codes and identify your account. If you sign in with Google or Facebook, we receive your name and email from them, nothing else.</li>
         <li><b>Your name</b>, as you type it.</li>
         <li><b>A password hash</b>, if you set a password. We never store the password itself.</li>
         <li><b>Your practice activity</b>: virtual orders, trades, funds, watchlists, journal notes and chart drawings.</li>
@@ -84,7 +84,7 @@ export function Privacy() {
       <p>Only to run your practice account, keep it secure, and understand overall usage (for example, how many people sign up).</p>
       <h2>Who we share it with</h2>
       <p>
-        We don't sell your data or show ads. We use service providers only to run the site: hosting, and email/SMS delivery of
+        We don't sell your data or show ads. We use service providers only to run the site: hosting, sign-in (Google Firebase), and email delivery of
         login codes. They process data on our behalf.
       </p>
       <h2>Cookies</h2>
