@@ -425,3 +425,56 @@ table.t tr.clickable:hover td { background: var(--raise); }
 .or { display: flex; align-items: center; gap: 10px; margin: 14px 0; color: var(--faint); font-size: 12px; }
 .or::before, .or::after { content: ''; flex: 1; height: 1px; background: var(--border); }
 .facebook-btn { width: 100%; height: 40px; margin-top: 8px; background: #1877f2; color: #fff; border-color: transparent; font-weight: 600; }
+
+/* ---------------------------------------------------------------- trade coach */
+.coach-top { display: grid; grid-template-columns: minmax(280px, 1fr) 2fr; gap: 12px; }
+.coach-grade { display: flex; gap: 18px; align-items: center; padding: 16px; }
+.score-ring { width: 112px; height: 112px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; }
+.score-ring > div { width: 90px; height: 90px; border-radius: 50%; background: var(--panel); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.score-ring b { font-size: 32px; line-height: 1; }
+.score-ring span { font-size: 11px; color: var(--muted); margin-top: 4px; }
+.meter { height: 6px; border-radius: 99px; background: var(--raise); overflow: hidden; margin-top: 4px; }
+.meter i { display: block; height: 100%; border-radius: 99px; }
+.coach-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.coach-stats .value { font-size: 18px; font-weight: 700; }
+.coach-stats .small-value { font-size: 14px; }
+.section-title { font-size: 16px; margin: 20px 0 10px; }
+.lessons { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.lesson { padding: 14px 16px; }
+.lesson p { margin: 8px 0 0; }
+.lesson.first { border-color: var(--warn); box-shadow: inset 3px 0 0 var(--warn); }
+.coach-bar { display: flex; align-items: center; gap: 10px; }
+.coach-bar-l { min-width: 96px; font-size: 12px; color: var(--muted); }
+.coach-bar-track { flex: 1; height: 8px; background: var(--raise); border-radius: 99px; overflow: hidden; }
+.coach-bar-track i { display: block; height: 100%; border-radius: 99px; }
+.coach-bar-track i.pos { background: var(--up); }
+.coach-bar-track i.neg { background: var(--down); }
+.chip { display: inline-block; font-size: 11px; padding: 2px 7px; border-radius: 99px; background: var(--raise); color: var(--muted); margin: 2px 4px 2px 0; white-space: nowrap; }
+.chip.high { background: var(--down-soft); color: var(--down); }
+.chip.medium { background: var(--warn-soft); color: var(--warn); }
+.chip.good { background: var(--up-soft); color: var(--up); }
+.trip-score { display: inline-grid; place-items: center; min-width: 30px; height: 22px; border-radius: 6px; font-weight: 800; font-size: 12px; }
+.trip-score.ok { background: var(--up-soft); color: var(--up); }
+.trip-score.mid { background: var(--warn-soft); color: var(--warn); }
+.trip-score.bad { background: var(--down-soft); color: var(--down); }
+.trip-detail td { background: var(--panel-2); }
+.trip-detail ul { margin: 4px 0 8px; padding-left: 18px; display: grid; gap: 4px; }
+.coach-empty { padding: 20px; }
+@media (max-width: 900px) {
+  .coach-top { grid-template-columns: 1fr; }
+  .coach-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.coach-teaser { display: flex; align-items: center; gap: 14px; padding: 12px 14px; margin-bottom: 12px; border-left: 3px solid var(--accent); }
+.coach-teaser:hover { border-color: var(--accent); }
+.coach-badge { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-weight: 800; font-size: 20px; flex-shrink: 0; }
+.grow { flex: 1; min-width: 0; }
+.more-btn { display: none; }
+@media (max-width: 980px) {
+  .bottom-nav a, .bottom-nav .more-btn { flex: 1 1 0; min-width: 0; }
+  .bottom-nav .more-btn { display: block; border: 0; background: transparent; text-align: center; padding: 6px 4px; color: var(--muted); font-size: 11px; font-weight: 600; border-radius: 8px; cursor: pointer; }
+  .bottom-nav .more-btn.active { color: var(--accent); background: var(--accent-soft); }
+  .more-sheet { position: fixed; inset: 0; z-index: 34; background: rgba(3, 7, 18, 0.35); }
+  .more-list { position: absolute; right: 8px; bottom: calc(56px + env(safe-area-inset-bottom)); background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); padding: 6px; display: grid; min-width: 180px; }
+  .more-list a { padding: 10px 12px; border-radius: 8px; color: var(--text); font-weight: 600; }
+  .more-list a.active { color: var(--accent); background: var(--accent-soft); }
+}

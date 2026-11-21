@@ -364,3 +364,71 @@ export interface MarketOverview {
   stocks: QuoteView[];
   session: Status['session'];
 }
+
+// ---------------------------------------------------------------- trade coach
+
+export interface CoachFlag {
+  code: string;
+  severity: 'high' | 'medium' | 'low' | 'good';
+  title: string;
+  detail: string;
+}
+
+export interface CoachTrip {
+  symbol: string;
+  instrumentKey: string;
+  product: string;
+  direction: 'LONG' | 'SHORT';
+  entryTime: string;
+  exitTime: string;
+  date: string;
+  maxQty: number;
+  avgEntry: number;
+  avgExit: number;
+  net: number;
+  charges: number;
+  holdMinutes: number;
+  capitalPct: number;
+  stopUsed: boolean;
+  rMultiple: number | null;
+  score: number;
+  flags: CoachFlag[];
+}
+
+export interface CoachBucket {
+  label: string;
+  trades: number;
+  wins: number;
+  net: number;
+}
+
+export interface CoachReport {
+  trades: number;
+  wins: number;
+  losses: number;
+  winRate: number;
+  net: number;
+  charges: number;
+  avgWin: number;
+  avgLoss: number;
+  profitFactor: number;
+  expectancy: number;
+  maxDrawdown: number;
+  bestTrade: number;
+  worstTrade: number;
+  avgHoldWinMin: number;
+  avgHoldLossMin: number;
+  stopUsedPct: number;
+  score: number;
+  grade: string;
+  categoryScores: Record<string, number>;
+  equity: { time: number; value: number }[];
+  daily: { date: string; net: number; trades: number }[];
+  byHour: CoachBucket[];
+  byWeekday: CoachBucket[];
+  bySymbol: CoachBucket[];
+  byProduct: CoachBucket[];
+  lessons: { code: string; count: number; title: string; why: string; doNext: string }[];
+  recent: CoachTrip[];
+  openPositions: number;
+}
