@@ -23,6 +23,9 @@ public final class Repos {
 
     List<PaperOrder> findTop200ByUserIdOrderByIdDesc(Long userId);
 
+    /** Stop-loss orders, for the coach to check whether a trade was protected. */
+    List<PaperOrder> findByUserIdAndOrderTypeInOrderByIdAsc(Long userId, Collection<OrderType> types);
+
     Optional<PaperOrder> findByIdAndUserId(Long id, Long userId);
 
     long countByCreatedAtAfter(java.time.Instant t);

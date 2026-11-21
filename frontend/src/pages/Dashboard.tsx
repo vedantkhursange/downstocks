@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { api, enc, type JournalStats, type Position, type ScanResult } from '../api';
+import { api, enc, type CoachReport, type JournalStats, type Position, type ScanResult } from '../api';
 import { usePoll } from '../hooks';
 import { money, pct, rupees, signed, tone } from '../format';
 import { useApp } from '../store';
@@ -10,6 +10,8 @@ export function Dashboard() {
   const positions = usePoll(() => api.get<Position[]>('/positions'), 3000, [version]);
   const scan = usePoll(() => api.get<ScanResult>('/scan'), 60000);
   const journal = usePoll(() => api.get<{ stats: JournalStats }>('/journal'), 30000, [version]);
+  const coach = usePoll(() => api.get<CoachReport>('/coach'), 120000, [version]);
+  const c = coach.data;
   const rows = positions.data ?? [];
   const dayPnl = rows.reduce((a, p) => a + p.pnl, 0);
   const open = rows.filter((p) => p.netQty !== 0);
@@ -36,6 +38,17 @@ export function Dashboard() {
         <Stat label="Holdings value" value={rupees(funds?.holdingsValue)} />
         <Stat label="Journal" value={`${stats?.closed ?? 0} / ${stats?.target ?? 30}`} sub={`Win rate ${(stats?.winRate ?? 0).toFixed(0)}% · avg R ${(stats?.avgR ?? 0).toFixed(2)}`} />
       </div>
+
+      <Link to="/coach" className="card coach-teaser" style={{ color: 'inherit' }}>
+        <span className="coach-badge">{c && c.trades > 0 ? c.grade : '🎯'}</span>
+        <div className="grow">
+          <b>Trade Coach</b>{c && c.trades > 0 && <span className="small muted"> · score {c.score}/100 from {c.trades} trades</span>}
+          <div className="small muted">
+            {c && c.trades > 0 ? `Next lesson: ${c.lessons[0]?.title ?? 'keep it up'}` : 'Close a few practice trades and the coach will review each one: stop-losses, size, revenge trading and more.'}
+          </div>
+        </div>
+        <span className="small" style={{ color: 'var(--accent)' }}>Open →</span>
+      </Link>
 
       <div className="grid g2" style={{ alignItems: 'start' }}>
         <div className="card">
