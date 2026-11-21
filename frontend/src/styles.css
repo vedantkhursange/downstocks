@@ -478,3 +478,11 @@ table.t tr.clickable:hover td { background: var(--raise); }
   .more-list a { padding: 10px 12px; border-radius: 8px; color: var(--text); font-weight: 600; }
   .more-list a.active { color: var(--accent); background: var(--accent-soft); }
 }
+.faq { display: grid; gap: 10px; }
+.faq details { padding: 12px 16px; }
+.faq summary { cursor: pointer; font-weight: 700; font-size: 15px; }
+.faq details p { margin: 8px 0 0; }
+.guides { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.guide { padding: 12px 16px; color: var(--text); display: flex; justify-content: space-between; font-weight: 600; }
+.guide span { color: var(--accent); }
+.guide:hover { border-color: var(--accent); }

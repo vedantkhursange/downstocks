@@ -56,6 +56,9 @@ export function ChartPage() {
   useEffect(() => {
     api.get<Instrument>(`/instruments/${enc(key)}`).then(setIns).catch(() => setIns(null));
   }, [key]);
+  useEffect(() => {
+    if (ins) document.title = `${ins.symbol} Live Chart – Paper Trade ${ins.symbol} | DownStocks`;
+  }, [ins]);
 
   // Orders, fills and positions for markers and lines.
   useEffect(() => {
